@@ -67,9 +67,14 @@ const Screens = (() => {
     $id('groups').replaceChildren(...v.groups.map(g => { const s = el('section'), list = el('div', 'looks wide'); s.append(el('h3', '', g.title), list);
       list.append(...g.items.map(i => { const b = el('button', 'look'); b.type = 'button'; b.disabled = !i.open; b.setAttribute('aria-pressed', i.on); b.append(el('strong', '', i.name), el('span', '', i.text), el('small', '', i.open ? (i.on ? 'In use' : 'Use') : 'Locked')); b.onclick = () => Bus.emit('ui:gear', { key: g.key, id: i.id }); return b; })); return s; }));
   }
+  // 'v0.4.0 abc1234, 29 Dec 21:30' in the viewer's own time; test deployments say so
+  function version(v) {
+    const when = v && new Date(v.built).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    $id('version').textContent = v ? `v${v.number} ${v.commit}, ${when}${v.where === 'production' ? '' : ` (${v.where})`}` : 'version unknown';
+  }
   const wire = (id, event) => $id(id).addEventListener('click', () => Bus.emit(event));
   wire('ghero', 'ui:hero'); wire('gboss', 'ui:boss'); wire('gnet', 'ui:party'); wire('again', 'ui:again'); wire('home', 'ui:home'); wire('leave', 'ui:leave'); wire('quit', 'ui:quit');
   for (const id of ['cards', 'forms']) $id(id).addEventListener('change', () => Bus.emit('ui:pick'));
   addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey && !$id('menu').hidden && !$id('res').hidden && !$id('again').disabled && !(e.target.tagName === 'INPUT' && e.target.type !== 'radio')) Bus.emit('ui:again'); });
-  return { heading, mode, results, again, gains, party, profile, reward, gear };
+  return { heading, mode, results, again, gains, party, profile, reward, gear, version };
 })();

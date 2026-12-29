@@ -35,6 +35,10 @@ The code is split into blocks. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 `main` is the live site. Vercel deploys every push to it, and gives each pull request its own preview link. Work on a branch, play the preview, then merge.
 
+## Version
+
+The top right corner shows version, commit and build time. `scripts/version.mjs` writes them on every deployment. Raise `version` in `package.json` for each release. Test deployments say `(preview)`.
+
 ## Online play
 
 The player who creates the invite link runs the match; friends' browsers connect to it over WebRTC. Two routes introduce them, and the first that works wins:

@@ -102,6 +102,7 @@ Bus.on('match:end', r => {
   drawParty(); drawProfile();
 });
 
+Screens.version(window.VERSION);
 useLook(); shareGear(); netWant(picked(), pickedBoss()); drawParty(); drawProfile(); drawGear();
 $('#ghero').textContent = 'Start as a hero'; $('#ghero').disabled = $('#gboss').disabled = false;
 requestAnimationFrame(loop);
