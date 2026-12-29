@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "test": "node --test tests/sim.test.js tests/signal.test.mjs",
+    "test": "node --test tests/sim.test.js tests/signal.test.mjs tests/blocks.test.mjs",
     "balance": "node tests/balance.js 60"
   },
   "engines": {

@@ -6,20 +6,23 @@ A static site with no build step, plus one small function that helps browsers fi
 
 ## Layout
 
+The code is split into blocks. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how they fit together and [docs/BLOCKS.md](docs/BLOCKS.md) for what each one offers.
+
 | Path | What it holds |
 | --- | --- |
 | `public/js/sim.js` | Rules, physics, bots. No drawing. Tuning numbers are in `T`, `BOSS` and `HERO` |
 | `public/js/game.js` | 3D scene, effects, sound, input, HUD |
 | `public/js/net.js` | Online play: the host runs the match, the others predict their own movement |
-| `public/js/main.js` | Start-up |
+| `public/js/blocks/` | Small independent blocks: `bus`, `cosmetics`, `party`, `progress`, `screens` |
+| `public/js/main.js` | Connects the blocks. The only file that knows all of them |
 | `api/signal.mjs`, `lib/signal.mjs` | Passes the first handshake between two browsers |
 | `public/vendor/` | Three.js r128 and PeerJS 1.5.4 (both MIT) |
-| `tests/` | Rule tests and bot balance runs |
+| `tests/` | Rule tests, block tests and bot balance runs |
 
 ## Commands
 
     npm run dev        # play at http://localhost:3000
-    npm test           # rule tests
+    npm test           # rule, block and handshake tests
     npm run balance    # 60 bot matches: wins per hero, reign length
 
 ## Working on it

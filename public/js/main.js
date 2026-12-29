@@ -1,3 +1,88 @@
-function start(){$('#ghero').textContent='Start as a hero';$('#ghero').disabled=$('#gboss').disabled=false;
-  requestAnimationFrame(loop)}
-start();
+// The only file that knows every block. It listens to events, asks the blocks, and tells the screens what to show.
+const REMATCH_SECONDS = 10;
+const me_ = Progress.create({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
+const picked = () => +$('input[name=p1]:checked').value;
+const series = Party.series();
+let screen = 'start', lastMatch = null, stopCountdown = null;
+
+// ---- profile ----
+function drawProfile() {
+  const v = me_.view(), look = Cosmetics.clean(v.look), next = Cosmetics.next(v.level), items = (list, on) => list.map((t, i) => ({ ...t, open: v.level >= t.level, on: i === on }));
+  Screens.profile({ ...v, next: next ? `${v.need - v.into} XP to level ${v.level + 1}. ${next.name} ${next.kind} opens at level ${next.level}.` : `${v.need - v.into} XP to level ${v.level + 1}. Every look is open.`,
+    trails: items(Cosmetics.trails, look[0]), armours: items(Cosmetics.armours, look[1]) });
+}
+function useLook() { const look = Cosmetics.clean(me_.view().look); myLook = look; netShare({ c: look }); }
+Bus.on('ui:look', ({ slot, index }) => { const look = Cosmetics.clean(me_.view().look); look[slot] = index; me_.setLook(look); useLook(); drawProfile(); });
+
+// ---- party ----
+const online = () => { const L = netLobby(); return L && L.connected ? L : null; };
+const allReady = L => L.people.length > 1 && L.people.every(p => p.host || p.ready);
+function drawParty() {
+  const L = netLobby(), inRoom = !!(L && L.connected);
+  Screens.mode(screen, inRoom);
+  if (!L) {
+    Screens.party({ text: 'No account needed. Create a link, send it to up to three friends, and start whenever you like. They can also drop in mid-match.', button: 'Create invite link', seats: null });
+    return Screens.again('Rematch', '');
+  }
+  const seats = Party.seating(L.people), mine = L.people.find(p => p.me), guests = L.people.filter(p => !p.host), waiting = guests.filter(p => !p.ready).length, host = L.people.find(p => p.host), count = L.countdown;
+  const rows = seats.map((id, i) => {
+    const p = L.people.find(q => q.id === id), w = p && L.wins.find(x => x[0] === id);
+    return { name: p && p.name + (p.me ? ' (you)' : ''), hero: HERO[i].n, color: HERO[i].c, state: !p ? 'Free seat' : p.host ? 'Host' : p.ready ? 'Ready' : 'Not ready', wins: w ? w[1] : 0 };
+  });
+  const seat = mine ? seats.indexOf(mine.id) : -1, moved = mine && seat !== mine.want ? (seat < 0 ? ' All seats are taken. You get the next free one.' : ` ${HERO[mine.want].n} is taken, so you get ${HERO[seat].n}.`) : '';
+  let text, button, note = '';
+  if (!L.connected) { text = L.why || (L.hub ? 'Creating the link' : 'Connecting to the match'); button = L.hub ? 'Start match' : 'Ready'; note = text; }
+  else if (L.hub) {
+    text = guests.length ? (waiting ? `${waiting} not ready. They can still drop in later.` : 'Everyone is ready.') : 'Send this link to your friends. Keep this page open: your browser runs the match.';
+    button = count ? `Start now (${count})` : 'Start match';
+    note = count ? `Starting in ${count}. Players who are not ready can drop in later.` : guests.length ? guests.map(p => `${p.name} ${p.ready ? 'wants a rematch' : 'has not answered'}`).join(', ') : 'Free seats go to bots.';
+  } else {
+    text = L.live ? `${host.name} is in a match. You take over a bot's seat.` : mine && mine.ready ? 'You are ready. The match opens by itself when the host starts it.' : `Connected to ${host ? host.name : 'the host'}. Press Ready, and the match opens by itself when it starts.`;
+    button = L.live ? 'Join the match' : mine && mine.ready ? 'Not ready' : 'Ready';
+    note = L.live ? 'The next match has started.' : mine && mine.ready ? (count ? `Starting in ${count}` : `Waiting for ${host ? host.name : 'the host'}`) : count ? `Starting in ${count}. Press Rematch to be in it.` : '';
+  }
+  if (screen === 'results' && L.connected) text = L.hub ? 'Your party stays together. The link still works.' : `You are in ${host ? host.name : 'the host'}'s party.`;
+  Screens.party({ text: screen === 'results' ? text : text + moved, button, disabled: !L.connected, link: L.hub ? L.link : '', seats: L.connected ? rows : null });
+  Screens.again(L.hub ? (count ? `Start now (${count})` : 'Rematch') : L.live ? 'Join the match' : mine && mine.ready ? 'Cancel rematch' : 'Rematch', note + moved);
+}
+function cancelCountdown() { if (stopCountdown) { stopCountdown(); stopCountdown = null; netShare({ cd: null }); } }
+function hostGo() {
+  cancelCountdown(); const L = online(); if (!L) return;
+  const seats = Party.seating(L.people.filter(p => p.host || p.ready));
+  netHost(picked(), seats, lastMatch && lastMatch.seats ? Party.opener(lastMatch.players.map(p => p.score), lastMatch.seats, seats) : null);
+}
+function hostRematch() {
+  const L = online(); if (!L) return;
+  if (stopCountdown || L.people.length < 2 || allReady(L)) return hostGo();
+  stopCountdown = Party.countdown(REMATCH_SECONDS, n => { netShare({ cd: n }); drawParty(); }, hostGo);
+}
+function guestPress() { const L = online(); if (L) L.live ? netJoin() : netReady(!L.people.find(p => p.me).ready); }
+Bus.on('lobby:change', () => { if (run) return; const L = online(); if (stopCountdown && L && L.hub && allReady(L)) return hostGo(); if (stopCountdown && !L) cancelCountdown(); drawParty(); });
+Bus.on('ui:party', () => { audio(); const L = netLobby(); if (!L) { netCreate(); useLook(); netWant(picked()); return; } L.hub ? hostGo() : guestPress(); });
+Bus.on('ui:pick', () => netWant(picked()));
+Bus.on('ui:leave', netLeave);
+
+// ---- match ----
+Bus.on('ui:hero', () => begin(picked(), null));
+Bus.on('ui:boss', () => begin(picked(), picked()));
+Bus.on('ui:quit', () => leaveMatch(''));
+Bus.on('ui:again', () => { audio(); const L = netLobby(); if (L) return L.hub ? hostRematch() : guestPress(); begin(picked(), lastMatch ? Party.opener(lastMatch.players.map(p => p.score), lastMatch.players.map(p => p.you ? 'you' : null), [0, 1, 2, 3].map(i => i === picked() ? 'you' : null)) : null); });
+Bus.on('ui:home', () => { cancelCountdown(); if (netLobby()) netReady(false); lastMatch = null; toStart('Kill the boss. Become the boss.', INTRO); });
+const INTRO = $('#mp').textContent;
+function toStart(title, text) { screen = 'start'; Screens.heading(title, text); drawParty(); drawProfile(); }
+Bus.on('match:start', cancelCountdown);
+Bus.on('match:stop', ({ why }) => { lastMatch = null; toStart(why || 'Kill the boss. Become the boss.', why ? 'Join again, or start a match against bots.' : INTRO); });
+Bus.on('match:end', r => {
+  screen = 'results'; lastMatch = r;
+  const w = r.players[r.winner];
+  Screens.heading(w.you ? 'You win' : `${w.name} wins`, `${Math.floor(r.seconds / 60)} min ${Math.round(r.seconds % 60)} s, ${r.reigns.count} reign${r.reigns.count === 1 ? '' : 's'}, longest ${r.reigns.longest} seconds. Last place opens the rematch as the boss.`);
+  Screens.results(r.players.map((p, i) => ({ ...p, hero: HERO[i].n, color: HERO[i].c, winner: i === r.winner, score: Math.floor(p.score) })).sort((a, b) => b.score - a.score));
+  const g = me_.add(r.mine);
+  Screens.gains(g.xp, [...(g.to > g.from ? [`Level ${g.to}`] : []), ...Cosmetics.openedBetween(g.from, g.to).map(x => `Opened: ${x.name} ${x.kind}`), ...g.done.map(b => `Bounty done: ${b.text}`), ...g.bests.map(b => `New best. ${b}`)]);
+  const L = online(); if (L && L.hub && r.seats) { series.add(r.seats[r.winner]); netShare({ tl: series.list() }); }
+  drawParty(); drawProfile();
+});
+
+useLook(); netWant(picked()); drawParty(); drawProfile();
+$('#ghero').textContent = 'Start as a hero'; $('#ghero').disabled = $('#gboss').disabled = false;
+requestAnimationFrame(loop);
