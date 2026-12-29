@@ -10,6 +10,9 @@ So a change stays in one file:
 | --- | --- |
 | A hero's numbers or weapon | `sim/heroes.js` |
 | A boss's numbers, moves or bot | `sim/bosses.js` |
+| What an upgrade does | `sim/upgrades.js` |
+| How upgrades are earned and saved | `blocks/bank.js` |
+| Floating damage numbers | `numbers.js` |
 | Match rules, physics, hero bots | `sim/engine.js` |
 | How a beam, tracer, husk or boss body looks | `arsenal.js` |
 | How something looks or sounds in 3D, controls, HUD | `game.js` |
@@ -24,15 +27,15 @@ So a change stays in one file:
 
 | File | May use |
 | --- | --- |
-| `blocks/bus.js`, `cosmetics.js`, `party.js`, `progress.js` | Nothing |
+| `blocks/bus.js`, `bank.js`, `cosmetics.js`, `party.js`, `progress.js` | Nothing |
 | `blocks/screens.js` | `Bus`, element ids in `index.html` |
-| `sim/engine.js`, `heroes.js`, `bosses.js` | Each other, nothing else |
-| `arsenal.js` | `sim`, and the drawing helpers and sounds of `game.js` |
+| `sim/engine.js`, `heroes.js`, `bosses.js`, `upgrades.js` | Each other, nothing else |
+| `arsenal.js`, `numbers.js` | `sim`, and the drawing helpers and sounds of `game.js` |
 | `game.js` | `sim`, `Cosmetics`, `Bus`, and the `net.js` functions listed under "Known weak spot" |
 | `net.js` | `sim`, `game`, `Bus` |
 | `main.js` | Everything |
 
-`tests/blocks.test.mjs` loads `party`, `progress` and `cosmetics` in an empty context. If one starts to need another file, the test fails.
+`tests/blocks.test.mjs` loads `bank`, `party`, `progress` and `cosmetics` in an empty context. If one starts to need another file, the test fails.
 
 **Known weak spot:** `game.js` and `net.js` still depend on each other. `game.js` owns the variable `net` and its main loop calls `hostInputs`, `hostLog`, `hostSend`, `joinTick`, `joinView`, `joinUnview`, `netEnd` and `netAbandon`. This is older code. Replacing it is the same job as moving matches to a server, so do both together.
 
@@ -40,7 +43,7 @@ So a change stays in one file:
 
 There is no build step. `index.html` loads plain scripts that share one global scope. The order matters:
 
-`bus, cosmetics, party, progress` → `sim/engine, heroes, bosses` → `three, peerjs` → `game` → `arsenal` → `net` → `screens` → `main`
+`bus, bank, cosmetics, party, progress` → `sim/engine, heroes, bosses, upgrades` → `three, peerjs` → `game` → `arsenal, numbers` → `net` → `screens` → `main`
 
 A new block needs a script tag before the files that use it. Its file must create one global object and keep everything else private.
 
@@ -54,8 +57,10 @@ Three different numbers. Mixing them up is the easiest mistake to make here.
 | `p.k` | Hero, a position in `HERO`. No two seats have the same |
 | `p.b` | Boss this player turns into when they take the throne |
 | `p.form` | Boss they are right now |
+| `p.gear` | Upgrade per hero, then per boss. -1 = standard |
+| `p.fm` | Upgrade of the boss they are right now |
 
-`hs(p)` gives the hero's numbers, `bs(p)` the boss's.
+`hs(p)` gives the hero's numbers, `bs(p)` the boss's, both with the upgrade included. Always use these two. Reading `HERO[...]` or `BOSSES[...]` directly skips upgrades.
 
 ## Events
 
@@ -70,6 +75,8 @@ Three different numbers. Mixing them up is the easiest mistake to make here.
 | `ui:again` | screens | none | Rematch, by button or R |
 | `ui:pick` | screens | none | Another hero card was chosen |
 | `ui:look` | screens | `{slot, index}` | Slot 0 = trail, 1 = armour |
+| `ui:upgrade` | screens | upgrade id | One of the three offered upgrades was taken |
+| `ui:gear` | screens | `{key, id}` | Put on an owned upgrade; empty id = standard |
 | `ui:home`, `ui:leave`, `ui:quit` | screens | none | Back to menu, leave party, leave match |
 
 ## The flows
@@ -87,6 +94,8 @@ Last place opens the rematch as the boss. This is a deliberate catch-up rule: in
 
 **Reasons to return.** A finished match gives XP. Levels open looks. Three bounties a day are the same for everyone on that local date. Matches that break off give nothing.
 
+**Upgrades.** Every second of rule is banked. 90 seconds open a pick of three, and a win always opens one. The offer has one upgrade for the hero just played, one for the chosen boss, one for another hero. One upgrade per hero and per boss can be in use. Bots carry random upgrades once the player owns one.
+
 ## What travels between players
 
 Each browser shares one small object. The latest version wins.
@@ -94,6 +103,7 @@ Each browser shares one small object. The latest version wins.
 | Key | From | Content |
 | --- | --- | --- |
 | `n`, `h`, `b`, `c` | all | Name, chosen hero, chosen boss, look |
+| `g` | all | Upgrade numbers, per hero, then per boss |
 | `r` | guest | 1 = ready |
 | `j`, `in` | guest | In the match, current input |
 | `cd`, `tl` | host | Countdown seconds, wins as `[[playerId, count]]` |
@@ -103,7 +113,7 @@ To add a key a guest sends, add it to `clean` in `net.js`. If other guests must 
 
 ## Known limits
 
-- Progress lives in one browser. Clearing site data deletes it, and a player can edit it. That is acceptable while it only opens looks. Do not build public leaderboards or paid items on it.
+- Progress and upgrades live in one browser. Clearing site data deletes them, and a player can unlock everything by editing them. That is acceptable while upgrades are trade-offs and friends play friends. Do not build public leaderboards or paid items on it.
 - Win counts live in the host's tab and reset when it reloads.
 - If the host closes the tab, the party ends.
 - Nothing measures whether players come back.

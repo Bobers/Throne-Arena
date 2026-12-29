@@ -22,7 +22,7 @@ const Screens = (() => {
       tr.append(th, ...[r.score + ' s', r.crowns, r.dealt, r.kills].map(v => el('td', '', v))); return tr;
     }));
     // a player still mashing buttons when the match ends must not press anything here
-    const b = [$id('again'), $id('home')]; b.forEach(x => x.disabled = true); setTimeout(() => b.forEach(x => x.disabled = false), 700);
+    const b = [$id('again'), $id('home')], r = $id('reward'); b.forEach(x => x.disabled = true); r.inert = true; setTimeout(() => { b.forEach(x => x.disabled = false); r.inert = false; }, 700);
     $id('menu').scrollTop = 0;
   }
   function again(label, note) { $id('again').textContent = label; $id('anote').textContent = note; $id('anote').hidden = !note; }
@@ -53,9 +53,28 @@ const Screens = (() => {
       b.append(sw, t.name, el('small', '', t.open ? (t.on ? 'In use' : 'Use') : `Level ${t.level}`)); b.onclick = () => Bus.emit('ui:look', { slot, index: i }); return b;
     }));
   }
+  // choices: [{id, owner, name, text, color}], note: a line shown when there is nothing to choose
+  function reward(choices, note) {
+    if (!fresh('reward', [choices, note])) return;
+    $id('reward').hidden = !choices.length && !note; $id('rnote').textContent = choices.length ? 'Choose an upgrade' : note;
+    $id('choices').replaceChildren(...choices.map(c => { const b = el('button'); b.type = 'button'; b.dataset.id = c.id; b.style.setProperty('--c', c.color); b.append(el('small', '', c.owner), el('strong', '', c.name), el('span', '', c.text)); b.onclick = () => Bus.emit('ui:upgrade', c.id); return b; }));
+  }
+  // v: {bank, need, owned, total, groups: [{key, title, items: [{id, name, text, open, on}]}]}
+  function gear(v) {
+    if (!fresh('gear', v)) return;
+    const done = v.owned === v.total; $id('gsum').textContent = `Upgrades: ${v.owned} of ${v.total}`;
+    $id('gbank').replaceChildren(el('span', '', done ? 'Every upgrade is yours.' : `${Math.floor(v.bank)} of ${v.need} seconds of rule toward the next one. A win always opens one.`), ...(done ? [] : [bar(v.bank / v.need)]));
+    $id('groups').replaceChildren(...v.groups.map(g => { const s = el('section'), list = el('div', 'looks wide'); s.append(el('h3', '', g.title), list);
+      list.append(...g.items.map(i => { const b = el('button', 'look'); b.type = 'button'; b.disabled = !i.open; b.setAttribute('aria-pressed', i.on); b.append(el('strong', '', i.name), el('span', '', i.text), el('small', '', i.open ? (i.on ? 'In use' : 'Use') : 'Locked')); b.onclick = () => Bus.emit('ui:gear', { key: g.key, id: i.id }); return b; })); return s; }));
+  }
+  // 'v0.4.0 abc1234, 29 Dec 21:30' in the viewer's own time; test deployments say so
+  function version(v) {
+    const when = v && new Date(v.built).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    $id('version').textContent = v ? `v${v.number} ${v.commit}, ${when}${v.where === 'production' ? '' : ` (${v.where})`}` : 'version unknown';
+  }
   const wire = (id, event) => $id(id).addEventListener('click', () => Bus.emit(event));
   wire('ghero', 'ui:hero'); wire('gboss', 'ui:boss'); wire('gnet', 'ui:party'); wire('again', 'ui:again'); wire('home', 'ui:home'); wire('leave', 'ui:leave'); wire('quit', 'ui:quit');
   for (const id of ['cards', 'forms']) $id(id).addEventListener('change', () => Bus.emit('ui:pick'));
   addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey && !$id('menu').hidden && !$id('res').hidden && !$id('again').disabled && !(e.target.tagName === 'INPUT' && e.target.type !== 'radio')) Bus.emit('ui:again'); });
-  return { heading, mode, results, again, gains, party, profile };
+  return { heading, mode, results, again, gains, party, profile, reward, gear, version };
 })();

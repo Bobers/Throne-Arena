@@ -6,6 +6,20 @@ What each block offers. Anything not listed is private and may change.
 
 `Bus.on(event, fn)`, `Bus.emit(event, data)`. Handlers run at once, in the order they were added.
 
+## bank
+
+`Bank.create(storage, {h: [upgrades per hero], b: [upgrades per boss]})`. An id such as `h41` means hero 4, upgrade 1; `b10` means boss 1, upgrade 0. The key is the id without its last digit.
+
+| Call | Does |
+| --- | --- |
+| `view()` | `{bank, need, picks, owned, used, offer, total}` |
+| `earn(seconds, won, hero, boss)` | Banks a finished match and deals an offer |
+| `pick(id, hero, boss)` | Takes an offered upgrade and puts it on. False if it was not offered |
+| `use(key, id)` | Puts on an owned upgrade; empty id = standard |
+| `gear()` | Upgrade number per hero, then per boss. Goes into `picks.gear` and to other players |
+
+Ids hold one digit each: at most ten heroes, ten bosses, ten upgrades each. More needs a new id format.
+
 ## cosmetics
 
 | Call | Returns |
@@ -46,7 +60,7 @@ What each block offers. Anything not listed is private and may change.
 
 ## sim
 
-`newGame(opener, mySeat, {heroes, bosses})` starts a match; `step(dt, inputs)` moves it on. Both lists have one entry per seat, null = random. A seat without input is played by a bot. `G` is the match, `G.fx` the list of effects to draw.
+`newGame(opener, mySeat, {heroes, bosses, gear, botGear})` starts a match; `step(dt, inputs)` moves it on. The lists have one entry per seat. Null = random hero, random boss, standard gear. `botGear: true` gives seats without gear random upgrades. A seat without input is played by a bot. `G` is the match, `G.fx` the list of effects to draw.
 
 ### Heroes
 
@@ -58,7 +72,7 @@ What each block offers. Anything not listed is private and may change.
 | Mortar | Wide lobbed blast, shield dome | Slow shells |
 | Gunner | Machine gun, faster the longer you hold | Slow start, spread |
 | Railgun | Exact shot through everything, 70% goes through the Warden's shield | Visible charge, no splash |
-| Channeler | Lock-on beam, damage climbs from 14 to 62 a second in 3.5 s | Short range, resets when it lets go |
+| Channeler | Lock-on beam, damage climbs from 14 to 58 a second in 3.5 s | 60 m range with half damage at the end, resets when it lets go |
 
 **Add a hero:** one entry at the end of `HERO` in `heroes.js`; the fields are explained at the top of that file. Then a weapon shape in `makeHero` in `game.js`, a name in the hero bounties in `progress.js`, and, for a new kind of effect, a drawing in `arsenal.js` and its name at the end of `FK` in `net.js`. New state on the player must be sent in `hostSend` and read in `take`.
 
@@ -71,6 +85,12 @@ What each block offers. Anything not listed is private and may change.
 | Broodmother | Numbers: husks hunt, the fallen rise as two more, Burst sets off all of them | Shoot husks early, stay spread out, leave the pools |
 
 **Add a boss:** one entry at the end of `BOSSES` in `bosses.js` with four moves, then its body in `dress` in `arsenal.js`.
+
+### Upgrades
+
+Two per hero, four for the Colossus, two for each other boss: 22. An upgrade replaces numbers and always costs something. **Add one:** a line at the end of its list in `upgrades.js`. If it needs a number that does not exist yet, add it to the hero or boss with a value that changes nothing.
+
+A new hero or boss also needs an entry in `HMOD` or `BMOD`, even an empty list.
 
 ### Balance
 
@@ -91,6 +111,8 @@ Draws what it is given. Decides nothing. Sends the `ui:*` events.
 | `results(rows)` | Table. Locks its buttons for 0.7 s, so a player still pressing keys does not start a rematch |
 | `again(label, note)` | Rematch button and the line below it |
 | `gains(xp, lines)` | XP and what it earned |
+| `reward(choices, note)` | The offered upgrades, or a line of text |
+| `gear(view)` | Upgrade list for the chosen hero and boss |
 | `party(view)`, `profile(view)` | Lobby panel, level panel. Redrawn only when the data changed |
 
 ## game

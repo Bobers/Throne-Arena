@@ -45,6 +45,25 @@ test('progress: broken or missing storage never throws', () => {
   assert.equal(P.create(bad).view().level, 1);
   const none = P.create({ getItem() { throw Error('off'); }, setItem() { throw Error('off'); } }); assert.ok(none.add(match).xp > 0);
 });
+const shop = (raw) => { const m = memory(); if (raw !== undefined) m.m['throne-upgrades-v1'] = JSON.stringify(raw); return load('bank').create(m, { h: [2, 2, 2], b: [2, 1] }, () => 0); };
+test('bank: a win always opens a pick and keeps savings, and lost matches add up', () => {
+  const b = shop(); b.earn(40, false, 0, 0); assert.equal(b.view().picks, 0); b.earn(90, true, 0, 0); assert.equal(b.view().picks, 1); assert.equal(b.view().bank, 40);
+  const c = shop(); c.earn(60, false, 0, 0); c.earn(45, false, 0, 0); assert.equal(c.view().picks, 1); assert.equal(c.view().bank, 15);
+});
+test('bank: the offer has the played hero, the boss and another hero; a pick is put on at once', () => {
+  const b = shop(); b.earn(0, true, 2, 1); same(b.view().offer, ['h20', 'b10', 'h00']);
+  assert.ok(b.pick('b10', 2, 1)); same(b.gear(), [-1, -1, -1, -1, 0]); assert.equal(b.pick('h20', 2, 1), false);
+  b.use('b1', ''); same(b.gear(), [-1, -1, -1, -1, -1]); b.use('b1', 'h20'); same(b.gear(), [-1, -1, -1, -1, -1]);
+});
+test('bank: every upgrade can be unlocked, then picks stop', () => {
+  const b = shop(); for (let i = 0; i < 30; i++) { b.earn(0, true, i % 3, i % 2); const o = b.view().offer; if (o.length) b.pick(o[0], 0, 0); }
+  assert.equal(b.view().owned.length, 9); assert.equal(b.view().picks, 0); same(b.view().offer, []);
+});
+test('bank: damaged saves are repaired', () => {
+  for (const raw of [null, 5, 'x', { owned: 'h00', bank: null, offer: [1], used: 3 }, { owned: ['h00', 'zz'], used: { h1: 'h00', h0: 'h01' }, bank: 1e9, picks: 1e9 }]) {
+    const v = shop(raw).view(); assert.ok(v.bank >= 0 && v.bank <= 90); assert.ok(v.picks <= 9); same(v.used, {});
+  }
+});
 test('cosmetics: unknown looks fall back, and each level opens what it should', () => {
   const C = load('cosmetics');
   for (const v of [null, 'x', [99, -1], [1.5, '2'], {}]) same(C.clean(v), [0, 0]);

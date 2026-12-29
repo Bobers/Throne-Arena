@@ -120,7 +120,7 @@ function input(){const p=G.P[me];if(K.ArrowLeft)yaw+=.035;if(K.ArrowRight)yaw-=.
   const f=(K.KeyW?1:0)-(K.KeyS?1:0)-S.y,r=(K.KeyD?1:0)-(K.KeyA?1:0)+S.x;
   return{mx:Math.sin(yaw)*f-Math.cos(yaw)*r,mz:Math.cos(yaw)*f+Math.sin(yaw)*r,yaw,pitch,aim:aimAt(p),fire:ms.l||B.fire,skill:ms.r||K.KeyE||B.skill,dash:K.ShiftLeft||K.ShiftRight||B.dash,jump:K.Space||B.jump}}
 // per-frame visuals
-function effects(){for(const f of G.fx){const p=G.P[me],near=f.x==null?0:1/(1+Math.hypot(f.x-p.x,f.z-p.z)/14);arsenalFx(f,near);
+function effects(){for(const f of G.fx){const p=G.P[me],near=f.x==null?0:1/(1+Math.hypot(f.x-p.x,f.z-p.z)/14);arsenalFx(f,near);numbersFx(f);
   if(f.k==='boom'){burst(f);snd(f.x,f.z,f.big?.8:.4,f.big?.9:.45,f.big?900:1500,f.big?90:130);shake+=near*(f.big?.9:.35)}
   if(f.k==='shoot'){snd(f.x,f.z,.16,.22,f.big?700:2600);for(let i=0;i<4;i++)puff(f.x,f.y,f.z,rs()*3,rs()*2,rs()*3,f.big?.8:.22,.3,'#efe6f5')}
   if(f.k==='pound'){snd(f.x,f.z,1.1,1.1,500,70);shake+=near*2.2;for(let i=0;i<34;i++){const a=i*.185;puff(f.x+Math.sin(a)*f.R*.6,H(f.x+Math.sin(a)*f.R*.6,f.z+Math.cos(a)*f.R*.6)+.3,f.z+Math.cos(a)*f.R*.6,Math.sin(a)*14,5+Math.random()*9,Math.cos(a)*14,.5+Math.random()*.9,.5+Math.random()*.5,['#cbbcd9','#8f7bab','#e8dff0'][i%3],-22)}}
@@ -171,13 +171,13 @@ function render(dt,t){const w=innerWidth,h=innerHeight,cs=cv.clientWidth,ch=cv.c
   L=Math.max(L,p.boss?8:1.2);cam.position.set(fx0-d.x*L,fy-d.y*L,fz-d.z*L);cam.lookAt(cam.position.x+d.x,cam.position.y+d.y,cam.position.z+d.z);
   if(!still())shake*=Math.exp(-6*dt);shake=Math.min(shake,2.5);const q=matchMedia('(prefers-reduced-motion:reduce)').matches?0:shake*.022;cam.rotation.z+=0;cam.rotateX(Math.sin(t*71)*q);cam.rotateY(Math.sin(t*57)*q);
   const f1=p.boss?20:28;sun.target.position.set(p.x+Math.sin(yaw)*f1,0,p.z+Math.cos(yaw)*f1);sun.position.copy(sun.target.position).add(v.set(-75,62,82));
-  hud(p,b,dt,cs,ch);rn.render(sc,cam)}
+  hud(p,b,dt,cs,ch);numbersDraw(dt,cs,ch);rn.render(sc,cam)}
 const sd=[...$('#score').children];
 function hud(p,b,dt,w,h){sd.forEach((d,i)=>{const q=G.P[i];d.firstChild.textContent=`${i===me?'You':who(i)} ${Math.floor(q.score)}s`;d.querySelector('b').style.width=q.score/T.win*100+'%';d.querySelector('b').style.background=col(i)});
   $('#boss').hidden=!b;if(b){$('#boss b').style.width=b.hp/b.max*100+'%';$('#boss').className=b.rage?'rage':''}
   $('#hp span').textContent=Math.ceil(p.hp);$('#hp b').style.width=p.hp/p.max*100+'%';
-  hitT-=dt;hurtT=Math.max(0,hurtT-dt*1.8);$('#cross').className=hitT>0?'hit':'';$('#hurt').style.opacity=hurtT*.8;
-  const c=G.P.find(q=>q.claim>.3);$('#msg').textContent=net&&net.note?net.note:paused?(coarse?'Paused. Tap to resume':net?'Click to keep playing':'Paused. Click to resume'):p.dead?`Back in ${Math.ceil(p.dead)}`:G.msgT>0?G.P.reduce((m,q,i)=>m.startsWith(hs(q).n+' ')?who(i)+m.slice(hs(q).n.length):m,G.msg):G.phase==='throne'&&c?`${c.i===me?'You are':who(c.i)+' is'} taking the throne`:p.out?'You have fallen':!locked&&!coarse?'Click to aim':'';$('#quit').hidden=!paused;
+  hitT-=dt;hurtT=Math.max(0,hurtT-dt*1.8);$('#cross').className=hitT>0?'hit':!p.boss&&p.ch&&!p.ch.free?'lock':'';$('#hurt').style.opacity=hurtT*.8;
+  const c=G.P.find(q=>q.claim>.3);$('#msg').textContent=net&&net.note?net.note:paused?(coarse?'Paused. Tap to resume':net?'Click to keep playing':'Paused. Click to resume'):p.dead?`Back in ${Math.ceil(p.dead)}`:G.msgT>0?G.P.reduce((m,q,i)=>m.startsWith(hs(q).n+' ')?who(i)+m.slice(hs(q).n.length):m,G.msg):G.phase==='throne'&&c?`${c.i===me?'You are':who(c.i)+' is'} taking the throne`:p.out?'You have fallen':!locked&&!coarse?'Click to aim':p.ch&&p.ch.free&&b&&flat(p,b)-BOSS.r>hs(p).range&&Math.abs(turnTo(p.yaw,yawTo(p,b)))<.3?'Too far for the beam':'';$('#quit').hidden=!paused;
   const n=p.boss?['fire','skill','dash','jump'].map(k=>bs(p)[k].n+(k==='skill'&&bs(p).full?` ${Math.round(p.charge*100)}%`:'')):['Fire',hs(p).sk,'Dash','Jump'],m=p.boss?['fire','skill','dash','jump'].map(k=>bs(p)[k].cd+bs(p)[k].wind):[hs(p).cd,hs(p).scd,T.dashCd,1],ky=['Left click','Right click','Shift','Space'];
   btn.forEach((e,i)=>{const s=n[i]+'<br><small>'+ky[i]+'</small>';if(e._s!==s)e.lastChild.innerHTML=e._s=s;const u=i===0&&!p.boss&&hs(p).use;e.firstChild.className=u?'heat':'';e.firstChild.style.width=Math.min(1,u?u(p):p.cd[e.dataset.a]/m[i])*100+'%'});
   tags.forEach((e,i)=>{const q=G.P[i];let s=false;if(i===4){const th=G.phase==='throne';s=th||b&&b!==p;th?v.set(0,T.top+11,0):b&&v.set(b.x,b.y+19,b.z)}else if(q&&i!==me&&alive(q)&&!q.boss){s=true;v.set(q.x,q.y+2.7,q.z)}

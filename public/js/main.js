@@ -3,6 +3,7 @@ const REMATCH_SECONDS = 10;
 const me_ = Progress.create({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
 const picked = () => +$('input[name=p1]:checked').value, pickedBoss = () => +$('input[name=p2]:checked').value;
 const series = Party.series();
+const bank = Bank.create({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }, { h: HMOD.map(l => l.length), b: BMOD.map(l => l.length) });
 let screen = 'start', lastMatch = null, stopCountdown = null;
 
 // ---- profile ----
@@ -13,6 +14,20 @@ function drawProfile() {
 }
 function useLook() { const look = Cosmetics.clean(me_.view().look); myLook = look; netShare({ c: look }); }
 Bus.on('ui:look', ({ slot, index }) => { const look = Cosmetics.clean(me_.view().look); look[slot] = index; me_.setLook(look); useLook(); drawProfile(); });
+
+// ---- upgrades ----
+const upgradeOf = id => { const i = +id[1], k = +id[2]; return id[0] === 'h' ? { ...HMOD[i][k], owner: HERO[i].n, color: HERO[i].c } : { ...BMOD[i][k], owner: BOSSES[i].n, color: '#4a2f7a' }; };
+function drawGear(note = '') {
+  const v = bank.view(), h = picked(), b = pickedBoss();
+  const group = (key, title, list) => ({ key, title, items: [{ id: '', name: 'Standard', text: 'No upgrade.', open: true, on: !v.used[key] }, ...list.map((u, k) => ({ id: key + k, name: u.n, text: u.d, open: v.owned.includes(key + k), on: v.used[key] === key + k }))] });
+  Screens.gear({ bank: v.bank, need: v.need, owned: v.owned.length, total: v.total, groups: [group('h' + h, HERO[h].n, HMOD[h]), group('b' + b, `${BOSSES[b].n}, the boss you become`, BMOD[b])] });
+  Screens.reward(v.offer.map(id => { const u = upgradeOf(id); return { id, owner: u.owner, name: u.n, text: u.d, color: u.color }; }), note);
+}
+const shareGear = () => netShare({ g: bank.gear() });
+Bus.on('ui:upgrade', id => { const u = upgradeOf(id); if (bank.pick(id, picked(), pickedBoss())) { shareGear(); drawGear(`${u.n} is unlocked and in use for ${u.owner}.`); } });
+Bus.on('ui:gear', ({ key, id }) => { bank.use(key, id); shareGear(); drawGear(); });
+// bots carry upgrades too, but only once the player owns one, so the first matches stay plain
+const botGear = () => bank.view().owned.length > 0;
 
 // ---- party ----
 const online = () => { const L = netLobby(); return L && L.connected ? L : null; };
@@ -51,7 +66,7 @@ function hostGo() {
   const seats = Party.seating(L.people.filter(p => p.host || p.ready));
   const ids = seats.map(s => s && s.id), before = lastMatch && lastMatch.seats;
   netHost(ids, before ? Party.opener(lastMatch.players.map(p => p.score), before, ids) : null,
-    { heroes: Party.heroes(seats, before && before.map((id, i) => ({ id, hero: lastMatch.players[i].hero }))), bosses: ids.map(id => id ? L.people.find(p => p.id === id).boss : null) });
+    { heroes: Party.heroes(seats, before && before.map((id, i) => ({ id, hero: lastMatch.players[i].hero }))), bosses: ids.map(id => id ? L.people.find(p => p.id === id).boss : null), gear: ids.map(id => id ? L.people.find(p => p.id === id).gear : null), botGear: botGear() });
 }
 function hostRematch() {
   const L = online(); if (!L) return;
@@ -61,18 +76,18 @@ function hostRematch() {
 function guestPress() { const L = online(); if (L) L.live ? netJoin() : netReady(!L.people.find(p => p.me).ready); }
 Bus.on('lobby:change', () => { if (run) return; const L = online(); if (stopCountdown && L && L.hub && allReady(L)) return hostGo(); if (stopCountdown && !L) cancelCountdown(); drawParty(); });
 Bus.on('ui:party', () => { audio(); const L = netLobby(); if (!L) { netCreate(); useLook(); netWant(picked(), pickedBoss()); return; } L.hub ? hostGo() : guestPress(); });
-Bus.on('ui:pick', () => netWant(picked(), pickedBoss()));
+Bus.on('ui:pick', () => { netWant(picked(), pickedBoss()); drawGear(); });
 Bus.on('ui:leave', netLeave);
 
 // ---- match ----
-const solo = (opener, before) => begin(opener, { heroes: Party.heroes([{ id: 'you', hero: picked() }, null, null, null], before), bosses: [pickedBoss()] });
+const solo = (opener, before) => begin(opener, { heroes: Party.heroes([{ id: 'you', hero: picked() }, null, null, null], before), bosses: [pickedBoss()], gear: [bank.gear()], botGear: botGear() });
 Bus.on('ui:hero', () => solo(null));
 Bus.on('ui:boss', () => solo(0));
 Bus.on('ui:quit', () => leaveMatch(''));
 Bus.on('ui:again', () => { audio(); const L = netLobby(); if (L) return L.hub ? hostRematch() : guestPress(); const P = lastMatch.players; solo(Party.opener(P.map(p => p.score), P.map(p => p.you ? 'you' : null), ['you', null, null, null]), P.map(p => ({ id: p.you ? 'you' : null, hero: p.hero }))); });
 Bus.on('ui:home', () => { cancelCountdown(); if (netLobby()) netReady(false); lastMatch = null; toStart('Kill the boss. Become the boss.', INTRO); });
 const INTRO = $('#mp').textContent;
-function toStart(title, text) { screen = 'start'; Screens.heading(title, text); drawParty(); drawProfile(); }
+function toStart(title, text) { screen = 'start'; Screens.heading(title, text); drawParty(); drawProfile(); drawGear(); }
 Bus.on('match:start', cancelCountdown);
 Bus.on('match:stop', ({ why }) => { lastMatch = null; toStart(why || 'Kill the boss. Become the boss.', why ? 'Join again, or start a match against bots.' : INTRO); });
 Bus.on('match:end', r => {
@@ -80,12 +95,14 @@ Bus.on('match:end', r => {
   const w = r.players[r.winner];
   Screens.heading(w.you ? 'You win' : `${w.name} wins`, `${Math.floor(r.seconds / 60)} min ${Math.round(r.seconds % 60)} s, ${r.reigns.count} reign${r.reigns.count === 1 ? '' : 's'}, longest ${r.reigns.longest} seconds. Last place opens the rematch as the boss.`);
   Screens.results(r.players.map((p, i) => ({ ...p, hero: HERO[p.hero].n, color: HERO[p.hero].c, winner: i === r.winner, score: Math.floor(p.score) })).sort((a, b) => b.score - a.score));
+  bank.earn(r.mine.score, r.mine.won, r.mine.hero, pickedBoss()); drawGear();
   const g = me_.add(r.mine);
   Screens.gains(g.xp, [...(g.to > g.from ? [`Level ${g.to}`] : []), ...Cosmetics.openedBetween(g.from, g.to).map(x => `Opened: ${x.name} ${x.kind}`), ...g.done.map(b => `Bounty done: ${b.text}`), ...g.bests.map(b => `New best. ${b}`)]);
   const L = online(); if (L && L.hub && r.seats) { series.add(r.seats[r.winner]); netShare({ tl: series.list() }); }
   drawParty(); drawProfile();
 });
 
-useLook(); netWant(picked(), pickedBoss()); drawParty(); drawProfile();
+Screens.version(window.VERSION);
+useLook(); shareGear(); netWant(picked(), pickedBoss()); drawParty(); drawProfile(); drawGear();
 $('#ghero').textContent = 'Start as a hero'; $('#ghero').disabled = $('#gboss').disabled = false;
 requestAnimationFrame(loop);

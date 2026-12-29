@@ -1,9 +1,11 @@
-// ---- Engine: rules, physics, bots. No drawing, no DOM. Metres and seconds. Weapons are in heroes.js, bosses in bosses.js. ----
+// ---- Engine: rules, physics, bots. No drawing, no DOM. Metres and seconds. Weapons are in heroes.js, bosses in bosses.js, upgrades in upgrades.js. ----
 const T={R:85,win:90,respawn:7,claim:3,throneR:5,top:4,grace:2.2,speed:11,jump:12,grav:26,dashCd:3.5,seats:4};
 // what all bosses share: body size, and the share of health where they rage
 const BOSS={r:3.6,h:15,rage:.4,leap:12.5};
 // p.i = seat 0..3, p.k = hero, p.b = boss this player turns into, p.form = boss they are now
-const hs=p=>HERO[p.k],bs=p=>BOSSES[p.form];
+// p.gear = upgrade per hero, then per boss (-1 = standard); p.fm = upgrade of the boss they are now
+const PLAIN=()=>[...HERO,...BOSSES].map(()=>-1),hs=p=>HST[p.k][p.gear[p.k]+1]||HERO[p.k],bs=p=>BST[p.form][p.fm+1]||BOSSES[p.form];
+const anyGear=()=>[...HMOD,...BMOD].map(l=>(Math.random()*(l.length+1)|0)-1);
 const PIL=[],BOX=[];
 for(let i=0;i<8;i++){const a=i*Math.PI/4+Math.PI/8;PIL.push({x:Math.sin(a)*46,z:Math.cos(a)*46,r:3});
   const b=i*Math.PI/4;BOX.push({x:Math.sin(b)*35,z:Math.cos(b)*35,a:b,hu:5,hv:.8,h:2.2})}
@@ -22,26 +24,29 @@ const STATS=['score','crowns','dealt','kills','slain','swats','best'],statOf=p=>
 let quiet=false;const fx=(k,o)=>{if(!quiet)G.fx.push({k,...o})};
 // distance from a point to a body's surface
 function gap(q,x,y,z){const r=q.boss?BOSS.r:.55,h=q.boss?BOSS.h:1.9,cy=Math.min(q.y+h-r,Math.max(q.y+r,y));return Math.max(0,Math.hypot(x-q.x,y-cy,z-q.z)-r)}
-// picks: {heroes, bosses}, one entry per seat. Null = a random hero nobody has, or a random boss.
+// picks: {heroes, bosses, gear}, one entry per seat. Null = a random hero nobody has, a random boss, standard gear.
+// picks.botGear = true gives seats without gear random upgrades.
 function fill(list){const free=HERO.map((h,k)=>k).filter(k=>!list.includes(k));return[0,1,2,3].map(i=>list[i]??free.splice(Math.random()*free.length|0,1)[0])}
-function newGame(boss,me,picks={}){const ks=fill(picks.heroes||[]),B=picks.bosses||[];G={t:0,phase:'fight',grace:0,shots:[],rings:[],domes:[],husks:[],pools:[],fx:[],reigns:[],start:0,fallT:0,winner:null,msg:'',msgT:0,
-    P:ks.map((k,i)=>({i,k,b:B[i]??(Math.random()*BOSSES.length|0),form:0,human:i===me,score:0,claim:0,crowns:0,dealt:0,kills:0,slain:0,swats:0,best:0,held:0,boss:false,out:true,x:0,y:0,z:0}))};
+function newGame(boss,me,picks={}){const ks=fill(picks.heroes||[]),B=picks.bosses||[];G={t:0,phase:'fight',grace:0,shots:[],rings:[],domes:[],husks:[],pools:[],spawn:[],fx:[],reigns:[],start:0,fallT:0,winner:null,msg:'',msgT:0,
+    P:ks.map((k,i)=>({i,k,b:B[i]??(Math.random()*BOSSES.length|0),form:0,fm:-1,gear:(picks.gear&&picks.gear[i])||(picks.botGear?anyGear():PLAIN()),human:i===me,score:0,claim:0,crowns:0,dealt:0,kills:0,slain:0,swats:0,best:0,held:0,boss:false,out:true,x:0,y:0,z:0}))};
   crown(G.P[boss]);return G}
 // a player who drops in mid-match brings their own hero
 function setHero(p,k){if(p.k===k||G.P.some(q=>q!==p&&q.k===k))return;p.k=k;if(!p.boss){p.max=hs(p).hp;p.hp=Math.min(p.hp,p.max);Object.assign(p,ARMS())}}
 const ARMS=()=>({heat:0,od:0,chg:null,tg:null,ramp:0,lost:0,sg:0,ch:null});
 function spawn(p){Object.assign(p,ARMS());const a=Math.random()*6.283;p.x=Math.sin(a)*78;p.z=Math.cos(a)*78;p.y=H(p.x,p.z);p.vx=p.vy=p.vz=0;p.yaw=a+Math.PI;p.pitch=0;p.dead=0;p.out=false;p.hp=p.max;p.inv=1}
-const sweep=()=>{for(const k of['shots','rings','domes','husks','pools'])G[k]=[]};
-function crown(b){G.phase='fight';G.grace=T.grace;G.start=G.t;sweep();b.form=b.b;b.crowns++;b.held=0;
+const sweep=()=>{for(const k of['shots','rings','domes','husks','pools','spawn'])G[k]=[]};
+function crown(b){G.phase='fight';G.grace=T.grace;G.start=G.t;sweep();b.form=b.b;b.fm=b.gear[HERO.length+b.b];b.crowns++;b.held=0;
   for(const p of G.P){const was=p.boss||p.out||p.dead;p.boss=p===b;p.max=p.hp=p.boss?bs(p).hp:hs(p).hp;
     Object.assign(p,ARMS(),{charge:0,rush:null,hatch:0,claim:0,cast:null,leap:null,beam:null,rage:false,dashT:0,inv:0,flash:0,calm:9,cd:{fire:0,skill:p.boss?3:0,dash:0,jump:0},ai:{t:0,s:p.i%2?1:-1,react:.3,slip:.5}});
-    if(p.boss){p.x=p.z=0;p.y=T.top;p.vx=p.vy=p.vz=0;p.yaw=p.yaw||0;p.pitch=0;p.out=false;p.dead=0}
+    if(p.boss){p.hp=p.max*(bs(p).start||1);p.x=p.z=0;p.y=T.top;p.vx=p.vy=p.vz=0;p.yaw=p.yaw||0;p.pitch=0;p.out=false;p.dead=0}
     else if(was)spawn(p);
     else if(flat(p,C0)<26){const a=yawTo(C0,p);p.vx=Math.sin(a)*26;p.vz=Math.cos(a)*26;p.vy=15}}
   fx('crown',{x:0,y:T.top,z:0,i:b.i});G.msg=hs(b).n+' becomes the '+bs(b).n;G.msgT=2.6}
 function fall(b){G.phase='throne';G.fallT=G.t;G.reigns.push(G.t-G.start);b.out=true;b.cast=b.leap=b.beam=b.rush=null;b.hp=0;sweep();
   for(const q of G.P)if(q!==b){if(q.dead)spawn(q);q.hp=q.max;q.cd.skill=0}
   fx('fall',{x:b.x,y:b.y,z:b.z,yaw:b.yaw,i:b.i});G.msg='The throne is empty';G.msgT=3}
+// Heals q on behalf of o and reports what was really restored.
+function mend(q,v,o){const h=q.hp;q.hp=Math.min(q.max,q.hp+v);if(q.hp-h>=1)fx('heal',{o:o.i,q:q.i,d:q.hp-h})}
 // hit = where it came from {x, y, z}, so a shield can tell front from back; pierce = goes through shields
 function hurt(t,d,from,hit){
   if(t.husk){if(t.gone)return false;t.hp-=d;if(t.hp<=0){t.gone=1;fx('pop',{x:t.x,y:t.y,z:t.z,R:1.5})}return true}
@@ -49,9 +54,9 @@ function hurt(t,d,from,hit){
   if(t.boss&&bs(t).soak)d=bs(t).soak(t,d,hit);
   if(!t.boss&&G.domes.some(o=>Math.hypot(t.x-o.x,t.y-o.y,t.z-o.z)<o.R&&(G.phase==='fight'||o.o===t.i)))d*=.3;
   if(!t.boss&&!from.boss)d*=.8*hs(from).duel*(1+(G.t-G.fallT)/18);
-  from.dealt+=Math.min(d,t.hp);t.hp-=d;t.flash=.1;t.calm=0;t.claim=Math.max(0,t.claim-Math.min(.3,d*.012));fx('hit',{o:from.i,q:t.i,d});
+  from.dealt+=Math.min(d,t.hp);t.hp-=d;t.flash=.1;t.calm=0;t.claim=Math.max(0,t.claim-Math.min(.3,d*.012));fx('hit',{o:from.i,q:t.i,d,...(hit&&hit.y!=null?{x:hit.x,y:hit.y,z:hit.z}:null)});
   if(t.boss&&!t.rage&&t.hp<t.max*BOSS.rage){roar(t);return true}
-  if(t.hp<=0){t.hp=0;if(t.boss){from.slain++;fall(t)}else{from.kills++;t.dead=T.respawn;t.claim=0;if(from.boss){from.hp=Math.min(from.max,from.hp+from.max*bs(from).feed);if(bs(from).kill)bs(from).kill(from,t);fx('feed',{x:t.x,y:t.y,z:t.z,i:t.i})}fx('die',{x:t.x,y:t.y,z:t.z,i:t.i})}}return true}
+  if(t.hp<=0){t.hp=0;if(t.boss){from.slain++;fall(t)}else{from.kills++;t.dead=T.respawn;t.claim=0;if(from.boss){mend(from,from.max*bs(from).feed,from);if(bs(from).kill)bs(from).kill(from,t);fx('feed',{x:t.x,y:t.y,z:t.z,i:t.i})}fx('die',{x:t.x,y:t.y,z:t.z,i:t.i})}}return true}
 // Second wind: once per reign the boss cannot be killed past the rage line; it clears the air and speeds up.
 function roar(b){b.rage=true;b.hp=Math.max(b.hp,b.max*(BOSS.rage-.05));b.inv=1.3;b.cast=b.beam=b.rush=null;for(const k in b.cd)b.cd[k]=0;for(const s of G.shots)s.gone=1;
   for(const q of foes(b))if(flat(b,q)<45)push(q,b.x,b.y-2,b.z,24);fx('roar',{x:b.x,y:b.y,z:b.z});G.msg='The boss is enraged';G.msgT=2}
@@ -63,7 +68,7 @@ function push(q,x,y,z,v){const dx=q.x-x,dy=q.y+1-y,dz=q.z-z,l=Math.hypot(dx,dy,d
 // Husks: small hunters that belong to the boss. They burst on contact and can be shot.
 function hatch(p,n,x,z,r){const B=bs(p),h=B.husk;for(let i=0;i<n&&G.husks.length<B.max;i++){const a=Math.random()*6.283;const u={husk:1,o:p.i,x:x+Math.sin(a)*r,z:z+Math.cos(a)*r,vx:0,vz:0,hp:h.hp,t:h.life,wait:.5};u.y=H(u.x,u.z);G.husks.push(u);fx('hatch',{x:u.x,y:u.y,z:u.z})}}
 function pop(u,dmg,R){if(u.gone)return;u.gone=1;fx('pop',{x:u.x,y:u.y+.8,z:u.z,R});const o=G.P[u.o];for(const q of foes(o)){const d=gap(q,u.x,u.y+.8,u.z);if(d<R&&hurt(q,dmg*(1-.5*d/R),o,u)&&alive(q))push(q,u.x,u.y-1,u.z,9)}}
-function husks(dt){for(const u of G.husks){if(u.gone)continue;const h=BOSSES[2].husk;u.t-=dt;u.wait-=dt;if(u.t<=0){u.gone=1;continue}if(u.wait>0)continue;
+function husks(dt){for(const u of G.husks){if(u.gone)continue;const h=bs(G.P[u.o]).husk;u.t-=dt;u.wait-=dt;if(u.t<=0){u.gone=1;continue}if(u.wait>0)continue;
     let b=null,bd=1e9;for(const q of foes(G.P[u.o])){const d=flat(u,q);if(d<bd){bd=d;b=q}}if(!b)continue;
     if(bd<1.7&&Math.abs(b.y-u.y)<2.2){pop(u,h.dmg,h.R);if(G.phase!=='fight')return;continue}
     const a=yawTo(u,b);let x=Math.sin(a),z=Math.cos(a);for(const v of G.husks)if(v!==u&&!v.gone){const d=flat(u,v);if(d<1.6&&d>.01){x+=(u.x-v.x)/d*.5;z+=(u.z-v.z)/d*.5}}
@@ -83,15 +88,18 @@ function ray(p,A,o){const m=muzzle(p),sp=o.sp||0;let dx=A.x-m.x,dy=A.y-m.y,dz=A.
   return{x,y,z,dx,dy,dz,hits}}
 // The target closest to the crosshair, in range and in sight. The one already held is kept more easily.
 function lockOn(p,A,range,held){const m=muzzle(p),ax=A.x-m.x,ay=A.y-m.y,az=A.z-m.z,al=Math.hypot(ax,ay,az)||1;let best=null,bs0=1;
-  for(const q of marks(p)){const qy=q.y+(q.boss?7:q.husk?.7:1.1),dx=q.x-m.x,dy=qy-m.y,dz=q.z-m.z,l=Math.hypot(dx,dy,dz)||1;if(l-(q.boss?BOSS.r:0)>range)continue;
-    const wide=(q.boss?5.5:1.6)/l+.07,off=Math.acos(Math.max(-1,Math.min(1,(ax*dx+ay*dy+az*dz)/al/l)))/wide*(q===held?.6:1);if(off>=bs0)continue;
-    let ok=true;for(let t=1;t<l-1;t+=1){const x=m.x+dx/l*t,y=m.y+dy/l*t,z=m.z+dz/l*t;if(y<H(x,z)-.2||inPil(x,z)){ok=false;break}}if(ok){best=q;bs0=off}}
+  const tall=q=>q.boss?[7,12,3]:q.husk?[.7]:[1.1];// heights to try; one clear line is enough
+  for(const q of marks(p)){const dx=q.x-m.x,dz=q.z-m.z;if(Math.hypot(dx,dz)-(q.boss?BOSS.r:0)>range)continue;
+    for(const h of tall(q)){const dy=q.y+h-m.y,l=Math.hypot(dx,dy,dz)||1,wide=(q.boss?5.5:1.6)/l+.07,off=Math.acos(Math.max(-1,Math.min(1,(ax*dx+ay*dy+az*dz)/al/l)))/wide*(q===held?.6:1);if(off>=bs0)continue;
+      let ok=true;for(let t=1;t<l-1;t+=1){const x=m.x+dx/l*t,y=m.y+dy/l*t,z=m.z+dz/l*t;if(y<H(x,z)-.2||inPil(x,z)){ok=false;break}}if(ok){best=q;bs0=off}}}
   return best}
-function blast(s){const o=G.P[s.o];fx('boom',{x:s.x,y:s.y,z:s.z,R:s.R,i:s.o,big:s.big||s.rock,heal:s.heal});
-  if(s.pool&&G.phase==='fight'){if(G.pools.length>=6)G.pools.shift();G.pools.push({x:s.x,z:s.z,R:s.R,t:s.pool,k:0,dps:BOSSES[2].fire.dps,o:s.o})}
+function blast(s){const o=G.P[s.o];
+  if(s.split)for(let k=0;k<s.split;k++){const a=k*6.283/s.split+.6;G.spawn.push({o:s.o,x:s.x-s.vx*.012,y:s.y+.6,z:s.z-s.vz*.012,vx:Math.sin(a)*7,vy:9,vz:Math.cos(a)*7,v:11,dmg:8,R:3.4,kb:7,g:22,life:3})}
+ fx('boom',{x:s.x,y:s.y,z:s.z,R:s.R,i:s.o,big:s.big||s.rock,heal:s.heal});
+  if(s.pool&&G.phase==='fight'){if(G.pools.length>=6)G.pools.shift();G.pools.push({x:s.x,z:s.z,R:s.R,t:s.pool,k:0,dps:bs(o).fire.dps,o:s.o})}
   if(!o.boss)for(const u of G.husks){const d=near(u,s.x,s.y,s.z);if(d<=s.R)hurt(u,s.dmg*(1-.6*d/s.R),o)}
   for(const q of G.P){if(!alive(q))continue;const d=gap(q,s.x,s.y,s.z);if(d>s.R)continue;const k=1-.6*d/s.R,foe=foes(o).includes(q);
-    if(foe)hurt(q,s.dmg*k,o,s);else if(s.heal&&q!==o&&!q.boss&&G.phase==='fight')q.hp=Math.min(q.max,q.hp+s.heal*k);
+    if(foe){const h0=q.hp,ok=hurt(q,s.dmg*k,o,s);if(ok&&s.leech&&!o.boss&&alive(o))mend(o,Math.max(0,h0-q.hp)*s.leech,o)}else if(s.heal&&q!==o&&!q.boss&&G.phase==='fight')mend(q,s.heal*k,o);
     if(alive(q)&&!q.boss&&!(q.inv>0&&q!==o))push(q,s.x,s.y,s.z,s.kb*k*(q===o?1:foe?.85:.6))}}
 function pound(p,x,z,R,dmg,kb){const y=H(x,z);fx('pound',{x,y,z,R});
   for(const q of foes(p))if(Math.hypot(q.x-x,q.z-z)<R&&q.y-H(q.x,q.z)<7){const ok=hurt(q,dmg,p);if(ok&&alive(q))push(q,x,y-3,z,kb)}}
@@ -159,9 +167,9 @@ function step(dt,inputs){
       if(p.beam)beam(p,I,dt);
       if(G.phase==='fight'&&G.grace<=0){p.score+=dt;p.held+=dt;p.best=Math.max(p.best,p.held);if(p.score>=T.win){p.score=T.win;G.reigns.push(G.t-G.start);G.winner=p.i;return}}
     }}
-  husks(dt);pools(dt);const Q=BOSSES[0].skill;
-  for(const r of G.rings){const o=G.P[r.o];r.r+=Q.v*dt;for(const q of foes(o))if(!r.hit.includes(q.i)&&Math.abs(flat(q,r)-r.r)<1.2&&q.y-H(q.x,q.z)<.8){r.hit.push(q.i);if(hurt(q,Q.dmg,o)&&alive(q))push(q,r.x,q.y-6,r.z,17)}}
-  G.rings=G.rings.filter(r=>r.r<(r.m||Q.R));
+  husks(dt);pools(dt);
+  for(const r of G.rings){const o=G.P[r.o],Q=bs(o).skill;r.r+=Q.v*dt;for(const q of foes(o))if(!r.hit.includes(q.i)&&Math.abs(flat(q,r)-r.r)<1.2&&q.y-H(q.x,q.z)<.8){r.hit.push(q.i);if(hurt(q,Q.dmg,o)&&alive(q))push(q,r.x,q.y-6,r.z,17)}}
+  G.rings=G.rings.filter(r=>r.r<(r.m||BOSSES[0].skill.R));
   const live=[];for(const s of G.shots){if(s.gone)continue;const o=G.P[s.o];s.life-=dt;
     if(s.home){let b=null,bd=60;for(const q of foes(o)){const d=flat(s,q);if(d<bd){bd=d;b=q}}
       if(b){const dx=b.x-s.x,dy=b.y+(b.boss?8:1)-s.y,dz=b.z-s.z,l=Math.hypot(dx,dy,dz)||1,k=Math.min(1,s.home*dt*(b.boss?1:.45));s.vx+=(dx/l*s.v-s.vx)*k;s.vy+=(dy/l*s.v-s.vy)*k;s.vz+=(dz/l*s.v-s.vz)*k}}
@@ -170,7 +178,7 @@ function step(dt,inputs){
     if(!hit)for(const q of G.P)if(q!==o&&alive(q)&&(foes(o).includes(q)||s.heal)&&gap(q,s.x,s.y,s.z)<(s.rock?1.6:.35)){hit=true;break}
     if(!hit&&!o.boss)hit=G.husks.some(u=>!u.gone&&near(u,s.x,s.y,s.z)<.3);
     if(hit){s.y=Math.max(s.y,H(s.x,s.z)+.05);const ph=G.phase;blast(s);if(ph!==G.phase)return}else live.push(s)}
-  G.shots=live.filter(s=>!s.gone);
+  G.shots=[...live.filter(s=>!s.gone),...G.spawn];G.spawn=[];
   if(G.phase==='throne'){const on=G.P.filter(p=>alive(p)&&flat(p,C0)<T.throneR);for(const p of G.P)if(!on.includes(p))p.claim=Math.max(0,p.claim-dt*.5);
     if(on.length===1&&(on[0].claim+=dt)>=T.claim)crown(on[0])}}
 // ---- Bots. react = delay before a wind-up is noticed; slip = how sloppy they are right now. ----

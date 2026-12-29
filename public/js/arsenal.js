@@ -34,7 +34,7 @@ function arsenalDraw(t,dt,b){
   for(const m of TRACE){m.life-=dt;if(m.life<=0)m.visible=false}
   for(const m of RAIL){m.life-=dt;m.visible=m.life>0;if(m.visible){const k=m.life/m.full;m.scale.x=m.scale.y=m.w*k;m.material.opacity=k}}
   G.P.forEach((q,i)=>{const on=alive(q)&&!q.boss,a=on?gunOf(i):null,[o,c]=CHAN[i];o.visible=c.visible=on&&!!q.ch;
-    if(o.visible){const w=.035+.11*q.ramp,j=1+Math.sin(t*50+i)*.2;stick(o,a.x,a.y,a.z,q.ch.x,q.ch.y,q.ch.z,w*2*j);stick(c,a.x,a.y,a.z,q.ch.x,q.ch.y,q.ch.z,w*.7)}
+    if(o.visible){const w=q.ch.free?.018:.035+.11*q.ramp,j=1+Math.sin(t*50+i)*.2;stick(o,a.x,a.y,a.z,q.ch.x,q.ch.y,q.ch.z,w*2*j);stick(c,a.x,a.y,a.z,q.ch.x,q.ch.y,q.ch.z,w*.7)}
     const l=AIM[i];l.visible=on&&!!q.chg;if(l.visible){const y=q.yaw,p=i===me?pitch:q.pitch||0,k=q.chg.t/q.chg.len,n=70;stick(l,a.x,a.y,a.z,a.x+Math.sin(y)*Math.cos(p)*n,a.y+Math.sin(p)*n,a.z+Math.cos(y)*Math.cos(p)*n,.02+.05*k);l.material.opacity=.15+.5*k}});
   HK.forEach((g,i)=>{const u=G.husks[i];g.visible=!!u;if(!u)return;g.position.set(u.x,u.y+Math.abs(Math.sin(t*11+i))*.25,u.z);g.rotation.y=Math.atan2(u.vx||0,u.vz||0);g.userData.L.forEach((l,n)=>l.rotation.x=Math.sin(t*16+i+n*3)*.7);g.scale.setScalar(1.25)});
   if(b)for(const[g,m,o]of SHIELDS)if(g===BM){m.color.set('#5f49a0').lerp(new THREE.Color('#ffcf3f'),b.charge);o.scale.setScalar(.7+b.charge*.7);o.scale.z=.5}

@@ -1,17 +1,19 @@
 // ==== Online play. One browser (the host) runs the match; the others send input and draw what it reports. ====
 // Everything travels as presence: absolute state, latest wins, 4 KiB at most. Other people's values are untrusted.
 let room=null,roomDead=false;const RT=x=>Math.round(x),N=(v,m)=>Number.isFinite(v)?Math.max(-m,Math.min(m,v)):0,KS=['fire','skill','dash','jump'],
-  FK=['boom','shoot','pound','die','dash','pulse','crown','fall','hit','wind','burn','swat','roar','feed','trace','rail','tick','soak','pull','hatch','pop'],nm=v=>typeof v==='string'?v.replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,14):'';
+  FK=['boom','shoot','pound','die','dash','pulse','crown','fall','hit','wind','burn','swat','roar','feed','trace','rail','tick','soak','pull','hatch','pop','heal'],nm=v=>typeof v==='string'?v.replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,14):'';
 const people=()=>room?room.peers().filter(p=>p.kind==='viewer'):[],mine=()=>people().find(p=>p.sameTab);
 const liveHost=()=>people().filter(p=>!p.sameTab&&p.presence.hs&&p.presence.hs.w==null&&Array.isArray(p.presence.hs.s)).sort((a,b)=>N(a.presence.hs.t0,1e15)-N(b.presence.hs.t0,1e15))[0];
 const nick=()=>nm($('#nick').value)||'Player';
 // ---- what the rest of the page may use: the net* functions. The full contract is in docs/BLOCKS.md. ----
 let pend=false,shared={};// pend = ready: join by itself as soon as the match is live
-const heroNo=v=>Math.max(0,N(v,HERO.length-1)|0),bossNo=v=>Math.max(0,N(v,BOSSES.length-1)|0),isHost=p=>room.hub?p.sameTab:p.peer===PRE+room.code;
+const heroNo=v=>Math.max(0,N(v,HERO.length-1)|0),bossNo=v=>Math.max(0,N(v,BOSSES.length-1)|0),
+  // upgrade numbers from another player: one per hero, then one per boss
+  gearOf=v=>[...HMOD,...BMOD].map((l,i)=>Array.isArray(v)&&Number.isInteger(v[i])&&v[i]>=0&&v[i]<l.length?v[i]:-1),isHost=p=>room.hub?p.sameTab:p.peer===PRE+room.code;
 function netLobby(){if(!room)return null;const P=people(),h=P.find(isHost),q=h?h.presence:{};
   return{hub:room.hub,connected:room.connected(),why:room.why,link:location.href.split('#')[0]+'#'+room.code,live:!room.hub&&!!liveHost(),countdown:Math.max(0,N(q.cd,60)|0),
     wins:(Array.isArray(q.tl)?q.tl:[]).slice(0,12).filter(Array.isArray).map(e=>[String(e[0]),Math.max(0,N(e[1],999)|0)]),
-    people:P.map(p=>({id:p.peer,name:nm(p.presence.n)||'Player',want:heroNo(p.presence.h),boss:bossNo(p.presence.b),ready:!!p.presence.r,host:isHost(p),me:!!p.sameTab}))}}
+    people:P.map(p=>({id:p.peer,name:nm(p.presence.n)||'Player',want:heroNo(p.presence.h),boss:bossNo(p.presence.b),gear:gearOf(p.presence.g),ready:!!p.presence.r,host:isHost(p),me:!!p.sameTab}))}}
 const netShare=o=>{for(const k in o)o[k]===null?delete shared[k]:shared[k]=o[k];if(room)room.presence(o).catch(()=>{})};
 const netWant=(h,b)=>netShare({h,b});
 const netReady=on=>{pend=!!on&&!!room&&!room.hub;netShare({r:pend?1:null});lobby()};
@@ -27,7 +29,7 @@ $('#nick').onkeydown=e=>{if(e.key==='Enter')$('#gnet').click()};
 //   1. /api/signal on this site, which ad blockers leave alone
 //   2. the public PeerJS server (set PEER to use your own, e.g. {host:'peer.example.com',port:443,path:'/',secure:true})
 const PEER=window.PEER_OPTS||{},PRE='throne-arena-v1-',AB='abcdefghjkmnpqrstuvwxyz23456789',rid=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>AB[v%AB.length]).join(''),
-  clean=o=>{const c={};if(o&&typeof o==='object')for(const k of['n','h','b','j','in','r','c'])if(o[k]!=null)c[k]=o[k];return c};
+  clean=o=>{const c={};if(o&&typeof o==='object')for(const k of['n','h','b','g','j','in','r','c'])if(o[k]!=null)c[k]=o[k];return c};
 const ICE=()=>({iceServers:[...((window.peerjs&&peerjs.util.defaultConfig.iceServers)||[{urls:'stun:stun.l.google.com:19302'}]),{urls:'stun:stun.cloudflare.com:3478'}]});
 const signal=async(q,body)=>{const r=await fetch('/api/signal'+q,body?{method:'POST',body:JSON.stringify(body)}:{cache:'no-store'});if(!r.ok)throw Error('site '+r.status);return r.json()};
 const gathered=pc=>new Promise(ok=>{if(pc.iceGatheringState==='complete')return ok();const t=setTimeout(ok,2500);pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);ok()}})});
@@ -39,7 +41,7 @@ function openRoom(code,hub){let peer=null,up=false,seq=0,mineP={},link=null,hear
   const build=()=>{if(hub)list=[{peer:myId,kind:'viewer',sameTab:true,presence:mineP},...[...cons.values()].filter(c=>c.p).map(c=>({peer:c.id,kind:'viewer',sameTab:false,presence:c.p}))];hs.forEach(f=>f())};
   const state=v=>{if(up!==v){up=v;cs.forEach(f=>f(v))}build()};
   const put=(c,m)=>{const d=c.dataChannel;if(c.open&&(!d||d.bufferedAmount<60000))try{c.send(m)}catch(e){}};
-  const push=()=>{if(hub){const L=list.slice(1).map(p=>[p.peer,{n:p.presence.n,h:p.presence.h,b:p.presence.b,j:p.presence.j,r:p.presence.r}]),m={q:++seq,p:mineP,L};cons.forEach(c=>put(c.c,m))}else if(link)put(link,{q:++seq,p:mineP})};
+  const push=()=>{if(hub){const L=list.slice(1).map(p=>[p.peer,{n:p.presence.n,h:p.presence.h,b:p.presence.b,g:p.presence.g,j:p.presence.j,r:p.presence.r}]),m={q:++seq,p:mineP,L};cons.forEach(c=>put(c.c,m))}else if(link)put(link,{q:++seq,p:mineP})};
   const way=(k,on)=>{on?ways.add(k):ways.delete(k);if(hub){R.why=ways.size?'':`Could not reach a connection service (${[siteErr,peerErr].filter(Boolean).join(', ')||'no answer'}). Trying again.`;state(ways.size>0)}};
   // hub: a browser wants in
   const accept=c=>{if(cons.size>=12)return c.on('open',()=>c.close());const o={c,id:c.peer,p:null,q:0,at:Date.now()};
@@ -89,7 +91,7 @@ function netHost(seats,opener,picks){const m=mine(),P=people();me=Math.max(0,sea
 function hostInputs(all){const P=people(),now=performance.now();
   net.seats.forEach((id,i)=>{if(id&&i!==me&&!P.some(p=>p.peer===id&&(p.presence.j||now-net.born<HOLD))){net.seats[i]=net.names[i]=net.base[i]=null;setLook(i,null)}});
   for(const p of P){if(p.sameTab||!p.presence.j)continue;let i=net.seats.indexOf(p.peer);
-    if(i<0){const h=heroNo(p.presence.h);i=net.seats.findIndex((s,n)=>s===null&&G.P[n].k===h);if(i<0)i=net.seats.indexOf(null);if(i<0)continue;net.seats[i]=p.peer;net.rx[i]=null;setHero(G.P[i],h);G.P[i].b=bossNo(p.presence.b)}
+    if(i<0){const h=heroNo(p.presence.h);i=net.seats.findIndex((s,n)=>s===null&&G.P[n].k===h);if(i<0)i=net.seats.indexOf(null);if(i<0)continue;net.seats[i]=p.peer;net.rx[i]=null;G.P[i].gear=gearOf(p.presence.g);setHero(G.P[i],h);G.P[i].b=bossNo(p.presence.b)}
     if(!net.base[i])net.base[i]=statOf(G.P[i]);setLook(i,p.presence.c);// a bot may have played this seat: only what comes after counts for the player
    
     net.names[i]=nm(p.presence.n)||'Player';const a=p.presence.in;if(!Array.isArray(a)){all[i]={mx:0,mz:0,yaw:G.P[i].yaw,pitch:0,aim:{x:0,y:0,z:0}};continue}
@@ -100,7 +102,7 @@ function hostLog(){const now=performance.now();for(const f of G.fx)if(!f.sent){f
   if(undrawn)G.fx=[]}
 function hostSend(force){const now=performance.now();if(!force&&now-net.sent<32)return;net.sent=now;while(net.log.length&&now-net.log[0].t>220)net.log.shift();
   const P=G.P.map((p,i)=>{const r=net.rx[i],c=p.cast,l=p.leap,b=p.beam;return[(p.boss?1:0)|(p.out?2:0)|(p.air?4:0)|(p.rage?8:0),RT(p.hp),RT(p.x*100),RT(p.y*100),RT(p.z*100),RT(p.yaw*1000),RT(p.pitch*100),RT(p.vx*10),RT(p.vy*10),RT(p.vz*10),RT(p.dead*10),RT(p.claim*100),RT(p.score*10),RT(p.dashT*100),RT(p.inv*100),
-    KS.map(k=>RT(p.cd[k]*10)),r&&net.seats[i]?[r.a,RT(now-r.t)]:0,c?[KS.indexOf(c.k),RT(c.t*100),c.x==null?0:RT(c.x*10),c.z==null?0:RT(c.z*10),RT((c.R||0)*10)]:0,l?[l.x,l.z,l.x0,l.z0,l.y0,l.t,l.under||0].map(v=>RT(v*100)):0,b&&b.ex!=null?[b.ox,b.oy,b.oz,b.ex,b.ey,b.ez].map(v=>RT(v*10)):0,RT((p.dx||0)*100),RT((p.dz||0)*100),p.crowns,p.k,p.form,[RT(p.heat*100),RT(p.charge*100),RT(p.ramp*100),p.chg?RT(p.chg.t/p.chg.len*100)+1:0],p.ch?[p.ch.x,p.ch.y,p.ch.z].map(v=>RT(v*10)):0,p.rush?[p.rush.t,p.rush.dx,p.rush.dz].map(v=>RT(v*100)):0]});
+    KS.map(k=>RT(p.cd[k]*10)),r&&net.seats[i]?[r.a,RT(now-r.t)]:0,c?[KS.indexOf(c.k),RT(c.t*100),c.x==null?0:RT(c.x*10),c.z==null?0:RT(c.z*10),RT((c.R||0)*10)]:0,l?[l.x,l.z,l.x0,l.z0,l.y0,l.t,l.under||0].map(v=>RT(v*100)):0,b&&b.ex!=null?[b.ox,b.oy,b.oz,b.ex,b.ey,b.ez].map(v=>RT(v*10)):0,RT((p.dx||0)*100),RT((p.dz||0)*100),p.crowns,p.k,p.form,[RT(p.heat*100),RT(p.charge*100),RT(p.ramp*100),p.chg?RT(p.chg.t/p.chg.len*100)+1:0],p.ch?[p.ch.x,p.ch.y,p.ch.z,p.ch.free?.1:0].map(v=>RT(v*10)):0,p.rush?[p.rush.t,p.rush.dx,p.rush.dz].map(v=>RT(v*100)):0,p.gear[p.k],p.fm]});
   let S=G.shots.map(q=>[q.o,(q.big?1:0)|(q.back?2:0),RT(q.x*10),RT(q.y*10),RT(q.z*10),RT(q.vx),RT(q.vy),RT(q.vz)]),F=net.log.map(l=>l.a);
   const hs={id:net.id,t0:net.t0,n0:RT(now),s:net.seats,n:net.names,lk:looks,ph:G.phase==='throne'?1:0,gr:RT(G.grace*100),m:G.msg,mt:RT(G.msgT*10),t:RT(G.t*10),P,S,R:G.rings.filter(q=>q.r>-2).map(q=>[RT(q.x*10),RT(q.z*10),RT(q.r*10)]),D:G.domes.map(q=>[q.x,q.y,q.z,q.t].map(v=>RT(v*10))),U:G.husks.map(q=>[q.x,q.y,q.z,q.vx,q.vz].map(v=>RT(v*10))),A:G.pools.map(q=>[q.x,q.z,q.t].map(v=>RT(v*10))),fq:net.fq,F};
   if(G.winner!=null){hs.w=G.winner;hs.g=[G.reigns.length,...[G.reigns.reduce((a,b)=>a+b,0)/G.reigns.length,Math.max(...G.reigns)].map(RT)];hs.st=G.P.map(statOf);hs.bs=net.base}
@@ -116,7 +118,7 @@ function waitSeat(){if(!net||net.role!=='join'||run)return;const h=hostState(),m
 function take(h,first){const now=performance.now(),p=G.P[me],old={x:p.x,y:p.y,z:p.z,gone:p.out||p.dead};net.at=now;net.seen=h.n0;if(Array.isArray(h.n))net.names=h.n.slice(0,4).map(v=>nm(v)||null);
   for(let i=0;i<4;i++)setLook(i,i===me?myLook:h.lk&&h.lk[i]);
   G.phase=h.ph?'throne':'fight';G.grace=N(h.gr,1e3)/100;G.msg=String(h.m||'').slice(0,60);G.msgT=N(h.mt,100)/10;G.t=N(h.t,1e6)/10;
-  h.P.slice(0,4).forEach((a,i)=>{const q=G.P[i],f=a[0]|0,wb=q.boss,v=k=>N(a[k],1e7);q.boss=!!(f&1);q.out=!!(f&2);q.rage=!!(f&8);q.k=heroNo(a[23]);q.form=bossNo(a[24]);const w=a[25]||[];q.heat=N(w[0],100)/100;q.charge=N(w[1],100)/100;q.ramp=N(w[2],100)/100;q.chg=w[3]?{t:N(w[3]-1,100)/100,len:1}:null;q.ch=Array.isArray(a[26])?{x:N(a[26][0],2e3)/10,y:N(a[26][1],2e3)/10,z:N(a[26][2],2e3)/10}:null;q.rush=Array.isArray(a[27])?{t:N(a[27][0],1e3)/100,dx:N(a[27][1],100)/100,dz:N(a[27][2],100)/100,hit:[]}:null;const hp=v(1);if(hp<q.hp&&!first)q.flash=.1;q.hp=hp;q.max=q.boss?bs(q).hp:hs(q).hp;q.dead=v(10)/10;q.claim=v(11)/100;q.score=v(12)/10;q.crowns=v(22)|0;q.inv=v(14)/100;
+  h.P.slice(0,4).forEach((a,i)=>{const q=G.P[i],f=a[0]|0,wb=q.boss,v=k=>N(a[k],1e7);q.boss=!!(f&1);q.out=!!(f&2);q.rage=!!(f&8);q.k=heroNo(a[23]);q.form=bossNo(a[24]);q.gear=PLAIN();q.gear[q.k]=N(a[28],9)|0;q.fm=N(a[29],9)|0;const w=a[25]||[];q.heat=N(w[0],100)/100;q.charge=N(w[1],100)/100;q.ramp=N(w[2],100)/100;q.chg=w[3]?{t:N(w[3]-1,100)/100,len:1}:null;q.ch=Array.isArray(a[26])?{x:N(a[26][0],2e3)/10,y:N(a[26][1],2e3)/10,z:N(a[26][2],2e3)/10,free:a[26][3]?1:0}:null;q.rush=Array.isArray(a[27])?{t:N(a[27][0],1e3)/100,dx:N(a[27][1],100)/100,dz:N(a[27][2],100)/100,hit:[]}:null;const hp=v(1);if(hp<q.hp&&!first)q.flash=.1;q.hp=hp;q.max=q.boss?bs(q).hp:hs(q).hp;q.dead=v(10)/10;q.claim=v(11)/100;q.score=v(12)/10;q.crowns=v(22)|0;q.inv=v(14)/100;
     q.s={x:v(2)/100,y:v(3)/100,z:v(4)/100,yaw:v(5)/1000,pitch:v(6)/100,vx:v(7)/10,vy:v(8)/10,vz:v(9)/10};KS.forEach((k,n)=>q.cd[k]=N(a[15]&&a[15][n],1e4)/10);
     const c=a[17],l=a[18],b=a[19];q.cast=Array.isArray(c)&&KS[c[0]]?{k:KS[c[0]],t:N(c[1],1e4)/100,wind:bs(q)[KS[c[0]]].wind,R:N(c[4],600)/10,x:bs(q)[KS[c[0]]].at?N(c[2],2e3)/10:null,z:N(c[3],2e3)/10}:null;
     if(q.cast)q.cast.t0=q.cast.t;q.leap=Array.isArray(l)?Object.fromEntries(['x','z','x0','z0','y0','t','under'].map((k,n)=>[k,N(l[n],2e4)/100])):null;q.beam=Array.isArray(b)?Object.fromEntries(['ox','oy','oz','ex','ey','ez'].map((k,n)=>[k,N(b[n],3e3)/10])):null;

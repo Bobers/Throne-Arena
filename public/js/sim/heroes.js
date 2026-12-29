@@ -6,20 +6,20 @@
 // fire(p, I), skill(p, I)   called when the button is down and the cooldown is over; they set nothing else
 // tick(p, I, dt)            optional, called every step while the hero is alive
 // use(p)                    optional, 0..1 shown on the fire button instead of the cooldown
-const rocket=(h,o)=>({v:h.v,dmg:h.dmg,R:h.R,kb:h.kb,g:h.g,...o});
+const rocket=(h,o)=>({leech:h.leech,split:h.split,v:h.v,dmg:h.dmg,R:h.R,kb:h.kb,g:h.g,...o});
 const HERO=[
   {n:'Rocket',c:'#d4214f',d:'Straight, hard-hitting rockets. Nuke is one huge blast.',
     hp:105,duel:.91,want:34,far:62,cd:.95,v:58,dmg:44,R:5,kb:19,sk:'Nuke',scd:9,size:1.35,proj:1,
-    fire(p,I){shoot(p,I.aim,rocket(this))},
+    fire(p,I){for(let k=0;k<(this.cnt||1);k++)shoot(p,I.aim,rocket(this,{sp:this.sp}))},
     skill(p,I){shoot(p,I.aim,{v:42,dmg:120,R:10,kb:30,big:1})}},
   {n:'Swarm',c:'#1f6fe0',d:'Three small homing missiles per shot. Barrage fires ten.',
-    hp:90,duel:.78,want:34,far:62,cd:.9,v:46,dmg:13,R:3,kb:8,sk:'Barrage',scd:9,size:.8,proj:1,
-    fire(p,I){for(let k=0;k<3;k++)shoot(p,I.aim,rocket(this,{home:3,sp:.16}))},
+    hp:90,duel:.78,want:34,far:62,cd:.9,cnt:3,home:3,sp:.16,v:46,dmg:13,R:3,kb:8,sk:'Barrage',scd:9,size:.8,proj:1,
+    fire(p,I){for(let k=0;k<this.cnt;k++)shoot(p,I.aim,rocket(this,{home:this.home,sp:this.sp}))},
     skill(p,I){for(let k=0;k<10;k++)shoot(p,I.aim,rocket(this,{home:4,sp:.7,up:.35}))}},
   {n:'Mender',c:'#1a8f55',d:'Rockets hurt enemies and heal allies in the same blast.',
     hp:100,duel:1.22,want:30,far:62,cd:.9,v:50,dmg:30,R:5,kb:15,heal:24,sk:'Pulse',scd:10,size:1.35,proj:1,
     fire(p,I){shoot(p,I.aim,rocket(this,{heal:this.heal}))},
-    skill(p){fx('pulse',{x:p.x,y:p.y,z:p.z,R:15});for(const q of G.P)if(alive(q)&&!q.boss&&flat(p,q)<15&&(q===p||G.phase==='fight'))q.hp=Math.min(q.max,q.hp+55)}},
+    skill(p){fx('pulse',{x:p.x,y:p.y,z:p.z,R:15});for(const q of G.P)if(alive(q)&&!q.boss&&flat(p,q)<15&&(q===p||G.phase==='fight'))mend(q,55,p)}},
   {n:'Mortar',c:'#c96a00',d:'Slow lobbed shells, wide blast. Dome shields allies inside.',
     hp:140,duel:.76,want:26,far:62,cd:1.3,v:44,dmg:54,R:6.5,kb:19,g:14,sk:'Dome',scd:12,size:1.7,proj:1,
     fire(p,I){shoot(p,I.aim,rocket(this))},
@@ -45,10 +45,12 @@ const HERO=[
     use:p=>p.chg?p.chg.t/p.chg.len:0},
   // Channel gun: stays on one target; every tick hurts more than the last.
   {n:'Channeler',c:'#a03fd0',d:'Beam that locks on. Every tick hurts more. Surge: full power at once.',
-    hp:115,duel:.98,want:24,far:36,cd:.15,sk:'Surge',scd:12,range:38,low:14,high:62,climb:3.5,hold:.6,surge:3,
-    fire(p){const t=p.tg;if(!t||!p.ch)return;p.cd.fire=this.cd;const d=(this.low+(this.high-this.low)*p.ramp)*this.cd;fx('tick',{x:p.ch.x,y:p.ch.y,z:p.ch.z,o:p.i,d:p.ramp*100});hurt(t,d,p,{x:p.x,z:p.z})},
+    hp:115,duel:.6,want:30,far:56,cd:.15,sk:'Surge',scd:12,range:60,full:40,edge:.5,low:14,high:58,climb:3.5,hold:.6,surge:3,
+    // full damage up to `full` metres, falling to `edge` of it at `range`
+    fire(p){const t=p.tg;if(!t||!p.ch||p.ch.free)return;p.cd.fire=this.cd;const far=Math.max(0,Math.min(1,(flat(p,t)-this.full)/(this.range-this.full))),d=(this.low+(this.high-this.low)*p.ramp)*this.cd*(1-(1-this.edge)*far);fx('tick',{x:p.ch.x,y:p.ch.y,z:p.ch.z,o:p.i,d:p.ramp*100});const h0=t.hp,ok=hurt(t,d,p,{x:p.x,z:p.z});if(ok&&this.leech&&!t.husk&&alive(p))mend(p,Math.max(0,h0-t.hp)*this.leech,p)},
     skill(p){p.ramp=1;p.sg=this.surge},
     tick(p,I,dt){p.sg=Math.max(0,p.sg-dt);const t=I.fire?lockOn(p,I.aim,this.range,p.tg):null;
       if(t){if(t!==p.tg){if(p.sg<=0)p.ramp=0;p.tg=t}p.lost=0;p.ramp=Math.min(1,p.ramp+dt/this.climb);p.ch={x:t.x,y:t.y+(t.boss?7:t.husk?.7:1.1),z:t.z}}
-      else{p.ch=null;p.lost+=dt;if(p.lost>this.hold){p.tg=null;if(p.sg<=0)p.ramp=0}}},
+      else{// the beam always shows while the button is down, also when it reaches nobody
+        const r=I.fire?ray(p,I.aim,{range:this.range}):null;p.ch=r&&{x:r.x,y:r.y,z:r.z,free:1};p.lost+=dt;if(p.lost>this.hold){p.tg=null;if(p.sg<=0)p.ramp=0}}},
     use:p=>p.ramp}];

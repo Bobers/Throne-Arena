@@ -66,3 +66,25 @@ test('who the broodmother kills rises as husks, and husks die with her', () => {
 test('every match has four different heroes', () => {
   const S = load(); for (let i = 0; i < 200; i++) assert.equal(new Set(S.newGame(0, -1, { heroes: [i % 7] }).P.map(p => p.k)).size, 4);
 });
+test('channeler shows a beam even when it reaches nobody, and reaches the boss from 55 metres', () => {
+  const at = z => { const S = load(), G = S.newGame(0, -1, { heroes: [0, 6, 2, 3], bosses: [0] }), p = G.P[1]; G.grace = 0;
+    for (let i = 0; i < 60; i++) { p.x = 0; p.z = z; p.y = S.H(0, z); p.vx = p.vz = 0; G.P[0].x = G.P[0].z = 0; G.P[2].x = G.P[3].x = 80; p.dead = 0; S.step(1 / 60, G.P.map((q, k) => input(q, k === 1 ? { fire: true, yaw: Math.PI } : {}))); } return p; };
+  const far = at(78), near = at(55); assert.ok(far.ch && far.ch.free); assert.equal(far.dealt, 0); assert.ok(near.ch && !near.ch.free); assert.ok(near.dealt > 0);
+});
+test('every hero and boss has upgrades that only replace numbers, and standard gear stays as it was', () => {
+  const S = load(); assert.equal(S.HMOD.length, S.HERO.length); assert.equal(S.BMOD.length, S.BOSSES.length);
+  assert.equal(S.HST[0][0], S.HERO[0]); assert.equal(S.HERO[0].kb, 19); assert.equal(S.HST[0][2].kb, 28);
+  assert.equal(S.BST[0][1].skill.waves, 5); assert.equal(S.BOSSES[0].skill.waves, 3); assert.equal(S.BST[0][1].skill.v, S.BOSSES[0].skill.v); assert.equal(typeof S.BST[1][1].skill.land, 'function');
+});
+test('an upgrade belongs to its hero and boss only', () => {
+  const S = load(), gear = S.PLAIN(); gear[0] = 1; gear[S.HERO.length + 1] = 0;
+  const G = S.newGame(1, -1, { heroes: [0, 1, 2, 3], bosses: [1, 0, 0, 0], gear: [gear] }), p = G.P[0];
+  assert.equal(S.hs(p).kb, 28); S.crown(p); assert.equal(S.bs(p).full, 640); p.b = 0; S.crown(p); assert.equal(S.bs(p), S.BOSSES[0]);
+});
+test('healing reports only what was restored, and nothing at full health', () => {
+  const { S, G, hero } = arena(); G.fx = []; hero.hp = hero.max - 10; S.mend(hero, 40, hero); S.mend(hero, 40, hero);
+  const heals = G.fx.filter(f => f.k === 'heal'); assert.equal(heals.length, 1); assert.ok(Math.abs(heals[0].d - 10) < 1e-9);
+});
+test('matches with random upgrades on every seat finish without broken numbers', () => {
+  const S = load(); for (let i = 0; i < 6; i++) { const G = S.newGame(i % 4, -1, { botGear: true }); while (G.winner == null && G.t < 900) { S.step(1 / 60, null); G.fx = []; assert.ok(G.P.every(p => Number.isFinite(p.x + p.hp + p.y))); } assert.notEqual(G.winner, null); }
+});

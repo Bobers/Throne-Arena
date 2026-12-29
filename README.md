@@ -13,10 +13,12 @@ The code is split into blocks. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | `public/js/sim/engine.js` | Rules, physics, bots. No drawing. Match rules are in `T` |
 | `public/js/sim/heroes.js` | Heroes: numbers and what each weapon does |
 | `public/js/sim/bosses.js` | Bosses: numbers and moves |
+| `public/js/sim/upgrades.js` | Upgrades: which numbers each one replaces |
 | `public/js/game.js` | 3D scene, effects, sound, input, HUD |
 | `public/js/arsenal.js` | Draws tracers, beams, husks and what sets the bosses apart |
+| `public/js/numbers.js` | Floating damage and healing numbers |
 | `public/js/net.js` | Online play: the host runs the match, the others predict their own movement |
-| `public/js/blocks/` | Small independent blocks: `bus`, `cosmetics`, `party`, `progress`, `screens` |
+| `public/js/blocks/` | Small independent blocks: `bus`, `bank`, `cosmetics`, `party`, `progress`, `screens` |
 | `public/js/main.js` | Connects the blocks. The only file that knows all of them |
 | `api/signal.mjs`, `lib/signal.mjs` | Passes the first handshake between two browsers |
 | `public/vendor/` | Three.js r128 and PeerJS 1.5.4 (both MIT) |
@@ -27,10 +29,15 @@ The code is split into blocks. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
     npm run dev        # play at http://localhost:3000
     npm test           # rule, block and handshake tests
     npm run balance    # 60 bot matches: wins per hero, reign per boss
+    npm run balance -- upgrades 120 h4   # upgrades of hero 4 against standard gear; leave out h4 for all
 
 ## Working on it
 
 `main` is the live site. Vercel deploys every push to it, and gives each pull request its own preview link. Work on a branch, play the preview, then merge.
+
+## Version
+
+The top right corner shows version, commit and build time. `scripts/version.mjs` writes them on every deployment. Raise `version` in `package.json` for each release. Test deployments say `(preview)`.
 
 ## Online play
 
