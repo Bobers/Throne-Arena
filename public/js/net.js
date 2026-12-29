@@ -1,0 +1,110 @@
+// ==== Online play. One browser (the host) runs the match; the others send input and draw what it reports. ====
+// Everything travels as presence: absolute state, latest wins, 4 KiB at most. Other people's values are untrusted.
+let room=null,roomDead=false;const RT=x=>Math.round(x),N=(v,m)=>Number.isFinite(v)?Math.max(-m,Math.min(m,v)):0,KS=['fire','skill','dash','jump'],
+  FK=['boom','shoot','pound','die','dash','pulse','crown','fall','hit','wind','burn','swat','roar','feed'],nm=v=>typeof v==='string'?v.replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,14):'';
+const people=()=>room?room.peers().filter(p=>p.kind==='viewer'):[],mine=()=>people().find(p=>p.sameTab);
+const liveHost=()=>people().filter(p=>!p.sameTab&&p.presence.hs&&p.presence.hs.w==null&&Array.isArray(p.presence.hs.s)).sort((a,b)=>N(a.presence.hs.t0,1e15)-N(b.presence.hs.t0,1e15))[0];
+const nick=()=>nm($('#nick').value)||'Player';
+let pend=false;
+function lobby(){const b=$('#gnet'),w=$('#who');if(!room)return;const o=people().filter(p=>!p.sameTab),h=liveHost(),on=room.connected();
+  if(room.hub){b.disabled=!on;b.textContent='Start online match';w.textContent=!on?'Creating the link':o.length?`Here now: ${o.map(p=>nm(p.presence.n)||'Someone').join(', ')}. Start when you like, others can still drop in.`:'Send this link to your friends. Keep this page open: your browser runs the match.';return}
+  b.disabled=!on||pend;b.textContent=pend?'Waiting for the start':h?'Join the match':'Join when it starts';
+  w.textContent=!on?room.why||'Connecting to the match':h?`${nm(h.presence.n)||'Your friend'} is in a match. You take over a bot's seat.`:`Connected to ${nm((o[0]||{presence:{}}).presence.n)||'your friend'}. The match has not started yet.`;
+  if(pend&&h&&on){pend=false;joinMatch(h)}}
+try{$('#nick').value=localStorage.getItem('throne-nick')||''}catch(e){}
+$('#nick').oninput=()=>{try{localStorage.setItem('throne-nick',$('#nick').value)}catch(e){}room&&room.presence({n:nick()}).catch(()=>{})};
+$('#nick').onkeydown=e=>{if(e.key==='Enter')$('#gnet').click()};
+// Connection. The player who creates the link is the hub; everyone else connects straight to that browser (WebRTC).
+// A public PeerJS server only introduces the browsers to each other. To use your own, set PEER, e.g. {host:'peer.example.com',port:443,path:'/',secure:true}.
+const PEER=window.PEER_OPTS||{},PRE='throne-arena-v1-',AB='abcdefghjkmnpqrstuvwxyz23456789',clean=o=>{const c={};if(o&&typeof o==='object')for(const k of['n','h','j','in'])if(o[k]!=null)c[k]=o[k];return c};
+function openRoom(code,hub){let peer=null,up=false,seq=0,mineP={},link=null,heard=0,t=null;const cons=new Map(),hs=[],cs=[],R={hub,why:'',code};let list=[],myId='';
+  const build=()=>{if(hub)list=[{peer:myId,kind:'viewer',sameTab:true,presence:mineP},...[...cons.values()].filter(c=>c.p).map(c=>({peer:c.id,kind:'viewer',sameTab:false,presence:c.p}))];hs.forEach(f=>f())};
+  const state=v=>{if(up!==v){up=v;cs.forEach(f=>f(v))}build()};
+  const put=(c,m)=>{const d=c.dataChannel;if(c.open&&(!d||d.bufferedAmount<60000))try{c.send(m)}catch(e){}};
+  const push=()=>{if(hub){const L=list.slice(1).map(p=>[p.peer,{n:p.presence.n,h:p.presence.h,j:p.presence.j}]),m={q:++seq,p:mineP,L};cons.forEach(c=>put(c.c,m))}else if(link)put(link,{q:++seq,p:mineP})};
+  const retry=ms=>{clearTimeout(t);t=setTimeout(boot,ms)};
+  const dial=()=>{if(link)try{link.close()}catch(e){}const c=link=peer.connect(PRE+code,{serialization:'json',reliable:false});let last=0;heard=Date.now();
+    c.on('open',()=>{if(c!==link)return;R.why='';push()});c.on('data',m=>{if(c!==link||!m||typeof m!=='object')return;heard=Date.now();if(!(m.q>last))return;last=m.q;
+      list=[{peer:PRE+code,kind:'viewer',sameTab:false,presence:m.p&&typeof m.p==='object'?m.p:{}},{peer:myId,kind:'viewer',sameTab:true,presence:mineP},...(Array.isArray(m.L)?m.L:[]).slice(0,12).filter(e=>Array.isArray(e)&&e[0]!==myId).map(e=>({peer:String(e[0]),kind:'viewer',sameTab:false,presence:clean(e[1])}))];if(!up)state(true);else hs.forEach(f=>f())});
+    c.on('close',()=>{if(c===link){link=null;list=[];state(false);retry(1500)}})};
+  function boot(){if(peer)try{peer.destroy()}catch(e){}const me2=peer=hub?new Peer(PRE+code,PEER):new Peer(PEER);
+    peer.on('open',id=>{if(me2!==peer)return;myId=id;if(hub)state(true);else dial()});
+    peer.on('connection',c=>{if(!hub)return c.close();if(cons.size>=12)return c.on('open',()=>c.close());const o={c,id:c.peer,p:null,q:0,at:Date.now()};
+      c.on('open',()=>{cons.set(c.peer,o);build();push()});c.on('data',m=>{if(!m||typeof m!=='object'||!(m.q>o.q))return;o.q=m.q;o.at=Date.now();o.p=clean(m.p);build()});c.on('close',()=>{if(cons.get(c.peer)===o){cons.delete(c.peer);build()}})});
+    peer.on('disconnected',()=>{if(me2===peer&&!peer.destroyed)setTimeout(()=>{if(me2===peer&&!peer.destroyed)try{peer.reconnect()}catch(e){}},2000)});
+    peer.on('error',e=>{if(me2!==peer)return;const k=e.type;
+      if(k==='peer-unavailable'){R.why='The host is not here right now. Trying again.';build();retry(3000)}
+      else if(k==='unavailable-id'){R.why='Reopening your link';build();retry(3000)}
+      else if(k==='browser-incompatible'){R.why='This browser cannot connect to other players.';build()}
+      else if(!up){R.why='Could not reach the connection service. Trying again.';build();retry(4000)}})}
+  setInterval(()=>{const n=Date.now();push();if(hub)cons.forEach((c,k)=>{if(n-c.at>9000){try{c.c.close()}catch(e){}cons.delete(k);build()}});
+    else if(link&&n-heard>9000){R.why='No connection to the host. Trying again.';link=null;list=[];state(false);retry(100)}},1000);
+  addEventListener('pagehide',()=>{try{peer.destroy()}catch(e){}});
+  Object.assign(R,{peers:()=>list,connected:()=>up,onPeers:f=>hs.push(f),onConnection:f=>cs.push(f),presence:async p=>{mineP={...mineP,...p};for(const k in mineP)if(mineP[k]===null)delete mineP[k];const m=list.find(q=>q.sameTab);if(m)m.presence=mineP;if(up)push()}});
+  boot();return R}
+function enter(code,hub){room=openRoom(code,hub);room.presence({n:nick()});room.onPeers(()=>{if(!run)lobby()});room.onConnection(()=>{if(!run)lobby()});
+  if(hub){$('#inv').hidden=false;$('#link').value=location.href.split('#')[0]+'#'+code}lobby()}
+const store=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){return null}};
+$('#copy').onclick=async()=>{const l=$('#link');l.select();try{await navigator.clipboard.writeText(l.value)}catch(e){try{document.execCommand('copy')}catch(x){}}$('#copy').textContent='Copied';setTimeout(()=>$('#copy').textContent='Copy link',1500)};
+const joinMatch=h=>{net={role:'join',host:h.peer,names:[],want:+$('input[name=p1]:checked').value,id:null,seen:0,fq:-1,log:[],ex:0,ey:0,ez:0,at:performance.now(),fcd:0,note:''};room.presence({n:nick(),h:net.want,j:1});$('#who').textContent='Joining';$('#gnet').disabled=true;if(!coarse)lock();waitSeat()};
+$('#gnet').onclick=()=>{audio();if(!room){const code=Array.from(crypto.getRandomValues(new Uint8Array(7)),v=>AB[v%AB.length]).join('');store('throne-own',code);history.replaceState(null,'','#'+code);return enter(code,true)}
+  if(room.hub)return hostStart(+$('input[name=p1]:checked').value);const h=liveHost();if(h)joinMatch(h);else{pend=true;lobby()}};
+{const c=location.hash.slice(1).toLowerCase();if(/^[a-z0-9]{5,12}$/.test(c))enter(c,store('throne-own')===c)}
+addEventListener('hashchange',()=>location.reload());
+// ---- host ----
+function hostStart(want){me=want;newGame((want+1+Math.floor(Math.random()*3))%4,want);const m=mine();
+  net={role:'host',id:Math.random().toString(36).slice(2,8),t0:Date.now(),seats:[null,null,null,null],names:[null,null,null,null],rx:{},log:[],fq:0,sent:0,note:''};net.seats[want]=m?m.peer:'me';net.names[want]=nick();room.presence({n:nick(),j:null,in:null}).catch(()=>{});show(false)}
+function hostInputs(all){const P=people(),now=performance.now();
+  const rival=null;if(rival&&N(rival.presence.hs.t0,1e15)<net.t0&&now-(net.born||(net.born=now))<6000){const w=me;run=false;clear();net=null;$('#hud').hidden=true;$('#menu').hidden=false;room.presence({hs:null}).catch(()=>{});$('#gnet').disabled=false;$('#gnet').click();return}
+  net.seats.forEach((id,i)=>{if(id&&i!==me&&!P.some(p=>p.peer===id&&p.presence.j)){net.seats[i]=net.names[i]=null}});
+  for(const p of P){if(p.sameTab||!p.presence.j)continue;let i=net.seats.indexOf(p.peer);
+    if(i<0){const h=N(p.presence.h,3)|0;i=net.seats[h]===null?h:net.seats.indexOf(null);if(i<0)continue;net.seats[i]=p.peer;net.rx[i]=null}
+    net.names[i]=nm(p.presence.n)||'Player';const a=p.presence.in;if(!Array.isArray(a)){all[i]={mx:0,mz:0,yaw:G.P[i].yaw,pitch:0,aim:{x:0,y:0,z:0}};continue}
+    const r=net.rx[i];if(!r||r.a!==a[0])net.rx[i]={a:N(a[0],1e12),t:now};
+    if(now-net.rx[i].t>5000)continue;// silent for 5 s: a bot plays the seat until they return
+    const b=N(a[8],15)|0;all[i]={mx:N(a[1],100)/100,mz:N(a[2],100)/100,yaw:N(a[3],1e6)/1000,pitch:N(a[4],1500)/1000,aim:{x:N(a[5],3000)/10,y:N(a[6],3000)/10,z:N(a[7],3000)/10},fire:!!(b&1),skill:!!(b&2),dash:!!(b&4),jump:!!(b&8)}}}
+function hostLog(){const now=performance.now();for(const f of G.fx)if(!f.sent){f.sent=1;if(f.k==='wind')continue;net.log.push({t:now,a:[FK.indexOf(f.k),RT(f.x||0),RT((f.y||0)*2),RT(f.z||0),RT(f.R||0),f.i||0,f.o||0,f.q||0,RT(f.d||0),RT((f.yaw||0)*100),(f.big?1:0)|(f.heal?2:0)]});net.fq++}
+  if(document.hidden)G.fx=[]}
+function hostSend(force){const now=performance.now();if(!force&&now-net.sent<32)return;net.sent=now;while(net.log.length&&now-net.log[0].t>220)net.log.shift();
+  const P=G.P.map((p,i)=>{const r=net.rx[i],c=p.cast,l=p.leap,b=p.beam;return[(p.boss?1:0)|(p.out?2:0)|(p.air?4:0)|(p.rage?8:0),RT(p.hp),RT(p.x*100),RT(p.y*100),RT(p.z*100),RT(p.yaw*1000),RT(p.pitch*100),RT(p.vx*10),RT(p.vy*10),RT(p.vz*10),RT(p.dead*10),RT(p.claim*100),RT(p.score*10),RT(p.dashT*100),RT(p.inv*100),
+    KS.map(k=>RT(p.cd[k]*10)),r&&net.seats[i]?[r.a,RT(now-r.t)]:0,c?[KS.indexOf(c.k),RT(c.t*100),c.x==null?0:RT(c.x*10),c.z==null?0:RT(c.z*10)]:0,l?[l.x,l.z,l.x0,l.z0,l.y0,l.t].map(v=>RT(v*100)):0,b&&b.ex!=null?[b.ox,b.oy,b.oz,b.ex,b.ey,b.ez].map(v=>RT(v*10)):0,RT((p.dx||0)*100),RT((p.dz||0)*100),p.crowns]});
+  let S=G.shots.map(q=>[q.o,(q.big?1:0)|(q.back?2:0),RT(q.x*10),RT(q.y*10),RT(q.z*10),RT(q.vx),RT(q.vy),RT(q.vz)]),F=net.log.map(l=>l.a);
+  const hs={id:net.id,t0:net.t0,n0:RT(now),s:net.seats,n:net.names,ph:G.phase==='throne'?1:0,gr:RT(G.grace*100),m:G.msg,mt:RT(G.msgT*10),t:RT(G.t*10),P,S,R:G.rings.filter(q=>q.r>-2).map(q=>[RT(q.x*10),RT(q.z*10),RT(q.r*10)]),D:G.domes.map(q=>[q.x,q.y,q.z,q.t].map(v=>RT(v*10))),fq:net.fq,F};
+  if(G.winner!=null){hs.w=G.winner;hs.g=[G.reigns.length,...[G.reigns.reduce((a,b)=>a+b,0)/G.reigns.length,Math.max(...G.reigns)].map(RT)]}
+  while(JSON.stringify(hs).length>9000&&(hs.F.length||hs.S.length)){if(hs.F.length>8)hs.F=hs.F.slice(-Math.floor(hs.F.length*.7));else if(hs.S.length)hs.S=hs.S.slice(Math.ceil(hs.S.length*.25));else hs.F=[]}
+  room.presence({hs}).catch(()=>{})}
+// a hidden tab gets no animation frames, so a worker's clock keeps the host's match running
+try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'])));let lt=0;w.onmessage=()=>{const n=performance.now();if(document.hidden&&run&&net&&net.role==='host'){advance(Math.min(.1,(n-lt)/1000));last=n}lt=n}}catch(e){}
+// ---- joined player ----
+const hostState=()=>{const h=people().find(p=>p.peer===net.host);return h&&h.presence.hs&&Array.isArray(h.presence.hs.P)?h.presence.hs:null};
+function waitSeat(){if(!net||net.role!=='join'||run)return;const h=hostState(),m=mine();if(!h&&performance.now()-net.at<8000)return setTimeout(waitSeat,150);if(!h||h.w!=null)return netStop('That match has ended');
+  const i=m?h.s.indexOf(m.peer):-1;if(i<0){$('#who').textContent=h.s.every(Boolean)?'The match is full. You get the next free seat.':'Joining';return setTimeout(waitSeat,150)}
+  me=i;newGame((i+1)%4,i);G.fx=[];net.id=h.id;take(h,true);show(G.P[me].boss)}
+function take(h,first){const now=performance.now(),p=G.P[me],old={x:p.x,y:p.y,z:p.z,gone:p.out||p.dead};net.at=now;net.seen=h.n0;if(Array.isArray(h.n))net.names=h.n.slice(0,4).map(v=>nm(v)||null);
+  G.phase=h.ph?'throne':'fight';G.grace=N(h.gr,1e3)/100;G.msg=String(h.m||'').slice(0,60);G.msgT=N(h.mt,100)/10;G.t=N(h.t,1e6)/10;
+  h.P.slice(0,4).forEach((a,i)=>{const q=G.P[i],f=a[0]|0,wb=q.boss,v=k=>N(a[k],1e7);q.boss=!!(f&1);q.out=!!(f&2);q.rage=!!(f&8);const hp=v(1);if(hp<q.hp&&!first)q.flash=.1;q.hp=hp;q.max=q.boss?BOSS.hp:HERO[i].hp;q.dead=v(10)/10;q.claim=v(11)/100;q.score=v(12)/10;q.crowns=v(22)|0;q.inv=v(14)/100;
+    q.s={x:v(2)/100,y:v(3)/100,z:v(4)/100,yaw:v(5)/1000,pitch:v(6)/100,vx:v(7)/10,vy:v(8)/10,vz:v(9)/10};KS.forEach((k,n)=>q.cd[k]=N(a[15]&&a[15][n],1e4)/10);
+    const c=a[17],l=a[18],b=a[19];q.cast=Array.isArray(c)&&KS[c[0]]?{k:KS[c[0]],t:N(c[1],1e4)/100,wind:BOSS[KS[c[0]]].wind,R:BOSS[KS[c[0]]].R,x:c[0]===0||c[0]===2?N(c[2],2e3)/10:null,z:N(c[3],2e3)/10}:null;
+    if(q.cast)q.cast.t0=q.cast.t;q.leap=Array.isArray(l)?Object.fromEntries(['x','z','x0','z0','y0','t'].map((k,n)=>[k,N(l[n],2e4)/100])):null;q.beam=Array.isArray(b)?Object.fromEntries(['ox','oy','oz','ex','ey','ez'].map((k,n)=>[k,N(b[n],3e3)/10])):null;
+    if(i===me){Object.assign(q,q.s,{yaw,pitch,air:!!(f&4),dashT:v(13)/100,dx:v(20)/100,dz:v(21)/100});const k=a[16];if(Array.isArray(k)){const from=N(k[0],1e12)+N(k[1],1e5);net.log=net.log.filter(o=>o.t>from&&now-o.t<700);if(alive(q)&&G.grace<=0||!q.boss){G.quiet=1;for(const o of net.log)local(q,o.I,1/60);G.quiet=0}}
+      const ex=old.x+net.ex-q.x,ey=old.y+net.ey-q.y,ez=old.z+net.ez-q.z;if(first||old.gone||wb!==q.boss||Math.hypot(ex,ey,ez)>9)net.ex=net.ey=net.ez=0;else{net.ex=ex;net.ey=ey;net.ez=ez}}
+    else if(first||Math.hypot(q.x-q.s.x,q.z-q.s.z)>14||wb!==q.boss)Object.assign(q,q.s)});
+  net.S=(h.S||[]).slice(0,90).map(a=>({o:N(a[0],3)|0,big:a[1]&1,back:a[1]&2,x:N(a[2],2e3)/10,y:N(a[3],3e3)/10,z:N(a[4],2e3)/10,vx:N(a[5],200),vy:N(a[6],200),vz:N(a[7],200)}));
+  net.R=(h.R||[]).slice(0,5).map(a=>({x:N(a[0],2e3)/10,z:N(a[1],2e3)/10,r:N(a[2],2e3)/10}));G.domes=(h.D||[]).slice(0,2).map(a=>({x:N(a[0],2e3)/10,y:N(a[1],500)/10,z:N(a[2],2e3)/10,t:N(a[3],40)/10,R:6.5}));
+  const F=(h.F||[]).slice(-90),q0=N(h.fq,1e9)-F.length;if(!first)F.forEach((a,n)=>{if(q0+n<net.fq||!FK[a[0]])return;const f={k:FK[a[0]],x:N(a[1],200),y:N(a[2],600)/2,z:N(a[3],200),R:N(a[4],60),i:Math.abs(N(a[5],3)|0),o:Math.abs(N(a[6],3)|0),q:Math.abs(N(a[7],3)|0),d:N(a[8],3e3),yaw:N(a[9],1e5)/100,big:a[10]&1,heal:a[10]&2};if((f.k==='shoot'||f.k==='dash')&&f.o===me&&!G.P[me].boss)return;G.fx.push(f)});net.fq=N(h.fq,1e9);
+  facing(old.gone&&!first)}
+function local(q,I,dt){if(!alive(q))return;for(const k in q.cd)q.cd[k]=Math.max(0,q.cd[k]-dt);if(!q.boss)hop(q,I);q.yaw=I.yaw;motion(q,I,dt,false)}
+function joinTick(dt){const h=hostState(),now=performance.now(),m=mine();if(!people().some(p=>p.peer===net.host)&&now-net.at>2500||now-net.at>12000)return netStop('The host left the match');
+  if(h&&h.id===net.id){if(h.n0>net.seen)take(h);if(h.w!=null){G.winner=N(h.w,3)|0;const g=h.g||[1,0,0];G.reigns=[];net.sum=[N(g[0],999),N(g[1],999),N(g[2],999)];return end()}if(m&&h.s.indexOf(m.peer)!==me&&now-net.at<500&&(net.lost=(net.lost||0)+dt)>2)return netStop('Your seat was taken');if(m&&h.s.indexOf(m.peer)===me)net.lost=0}
+  net.note=now-net.at>1500?'Waiting for the host':'';
+  const I=paused?idle():input();if(I.jump&&!G.P[me].boss){if(!net.held)jumpT=.14;net.held=1;I.jump=jumpT>0}else if(!I.jump)net.held=0;if(jumpT>0){jumpT-=dt;I.jump=true}
+  acc+=dt;const p=G.P[me];while(acc>=1/60){acc-=1/60;net.log.push({t:now,I});local(p,I,1/60)}
+  net.fcd-=dt;if(I.fire&&!p.boss&&alive(p)&&net.fcd<=0&&p.cd.fire<=.05){net.fcd=HERO[me].cd;G.fx.push({k:'shoot',x:p.x-Math.cos(yaw)*.45,y:p.y+1.5,z:p.z+Math.sin(yaw)*.45,o:me})}
+  if(now-(net.sent||0)>30){net.sent=now;const b=(I.fire?1:0)|(I.skill?2:0)|(I.dash?4:0)|(I.jump?8:0);net.bits=b;room.presence({in:[RT(now),RT(I.mx*100),RT(I.mz*100),RT(yaw*1000),RT(pitch*1000),RT(I.aim.x*10),RT(I.aim.y*10),RT(I.aim.z*10),b]}).catch(()=>{})}}
+function joinView(dt){const age=Math.min(.25,(performance.now()-net.at)/1000),k=Math.min(1,dt*16),p=G.P[me];
+  G.P.forEach((q,i)=>{if(q.cast)q.cast.t=Math.min(q.cast.wind,q.cast.t0+age);q.flash=Math.max(0,q.flash-dt);if(i===me||!q.s)return;const o=q.s;q.x+=(o.x+o.vx*age-q.x)*k;q.y+=(o.y+(Math.abs(o.vy)>.5?o.vy*age:0)-q.y)*k;q.z+=(o.z+o.vz*age-q.z)*k;q.vx=o.vx;q.vz=o.vz;q.air=Math.abs(o.vy)>.5;q.pitch=o.pitch;q.yaw+=Math.atan2(Math.sin(o.yaw-q.yaw),Math.cos(o.yaw-q.yaw))*k});
+  G.shots=(net.S||[]).map(s=>({...s,x:s.x+s.vx*age,y:s.y+s.vy*age,z:s.z+s.vz*age}));G.rings=(net.R||[]).map(r=>({...r,r:r.r+BOSS.skill.v*age}));
+  const f=Math.exp(-9*dt);net.ex*=f;net.ey*=f;net.ez*=f;net.add=[net.ex,net.ey,net.ez];p.x+=net.ex;p.y+=net.ey;p.z+=net.ez}
+function joinUnview(){if(!net||!net.add||!G)return;const p=G.P[me];p.x-=net.add[0];p.y-=net.add[1];p.z-=net.add[2]}
+function netEnd(){if(!net)return;if(net.sum){const[n,a,m]=net.sum;$('#mp').textContent=`${Math.floor(G.t/60)} min ${Math.round(G.t%60)} s, ${n} reigns, ${a} seconds each on average, longest ${m}.`}if(room&&net.role==='join')room.presence({j:null,in:null}).catch(()=>{});net=null;lobby()}
+function netStop(why){run=false;clear();if(document.pointerLockElement)document.exitPointerLock();if(room)room.presence({j:null,in:null}).catch(()=>{});net=null;$('#hud').hidden=true;$('#menu').hidden=false;$('#mt').textContent=why;$('#mp').textContent='Join again, or start a match against bots.';if(room)lobby()}

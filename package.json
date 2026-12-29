@@ -1,0 +1,12 @@
+{
+  "name": "throne-arena",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "npx --yes serve public -l 3000",
+    "test": "node tests/sim.test.js",
+    "balance": "node tests/balance.js 60"
+  },
+  "engines": { "node": ">=20" }
+}
