@@ -1,36 +1,49 @@
-// Bots play whole matches; use it after changing any number.
-//   npm run balance              60 matches with standard gear
-//   npm run balance -- upgrades  each upgrade against the standard version (minutes)
+// Bots play whole matches with random heroes and bosses. Use it after changing any number:  npm run balance [matches]
+// Each upgrade against standard gear, takes long:  npm run balance -- upgrades [matches] [h0..h6 or b0..b2]
+// An even win rate is 25% for every hero, because four play. reign = average seconds a boss form lasts, fell = percent of
+// reigns that ended in a defeat rather than a win.
 const S = require('./load-sim')();
-function run(n, mods) {
-  const win = [0, 0, 0, 0], reigns = [], times = [], rule = [0, 0, 0, 0]; let stuck = 0, falls = 0;
+function run(n) {
+  const hero = S.HERO.map(h => ({ n: h.n, played: 0, won: 0, dmg: 0, rule: 0 })), boss = S.BOSSES.map(b => ({ n: b.n, reigns: 0, time: 0, kills: 0, fell: 0 }));
+  let stuck = 0, falls = 0, time = 0, openers = 0;
   for (let i = 0; i < n; i++) {
-    const G = S.newGame(i % 4, -1, mods);
+    const G = S.newGame(i % 4, -1); let was = null, from = 0, k0 = 0;
+    const note = (p, fell) => { const b = boss[p.form]; b.reigns++; b.fell += fell; b.time += G.t - from; b.kills += p.kills - k0; };
     while (G.winner == null && G.t < 900) {
       S.step(1 / 60, null); G.fx = [];
-      if (!G.P.every(p => Number.isFinite(p.x + p.y + p.z + p.hp))) throw new Error('A player has a broken position or health');
+      const b = G.P.find(p => p.boss && !p.out);
+      if (b !== was) { if (was) note(was, 1); was = b; from = G.t; k0 = b ? b.kills : 0; }
+      if (!G.P.every(p => Number.isFinite(p.x + p.y + p.z + p.hp + p.vx + p.vz))) throw new Error('A player has a broken position or health');
     }
-    G.P.forEach((p, k) => rule[k] += p.score);
     if (G.winner == null) { stuck++; continue; }
-    win[G.winner]++; falls += G.reigns.length - 1; reigns.push(...G.reigns.slice(0, -1)); times.push(G.t);
+    if (was) note(was, 0);
+    falls += G.reigns.length - 1; time += G.t; if (G.winner === i % 4) openers++;
+    G.P.forEach((p, k) => { const h = hero[p.k]; h.played++; h.won += k === G.winner; h.dmg += p.dealt; h.rule += p.score; });
   }
-  const avg = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : 0;
-  return { matches: n, stuck, wins: Object.fromEntries(S.HERO.map((h, i) => [h.n, win[i]])), averageRule: rule.map(v => +(v / n).toFixed(1)), averageReign: avg(reigns), averageMatch: avg(times), bossChangesPerMatch: +(falls / n).toFixed(1) };
+  const r1 = v => +v.toFixed(1), done = n - stuck || 1;
+  return { matches: n, stuck, averageMatch: r1(time / done), bossChangesPerMatch: r1(falls / done), openerWins: r1(100 * openers / done) + '%',
+    heroes: Object.fromEntries(hero.map(h => [h.n, { win: r1(100 * h.won / (h.played || 1)), damage: Math.round(h.dmg / (h.played || 1)), rule: r1(h.rule / (h.played || 1)) }])),
+    bosses: Object.fromEntries(boss.map(b => [b.n, { reign: r1(b.time / (b.reigns || 1)), kills: r1(b.kills / (b.reigns || 1)), fell: r1(100 * b.fell / (b.reigns || 1)) }])) };
 }
-const plain = () => S.HERO.map(() => [-1, -1]);
-// One player carries the upgrade, everyone else is standard: seconds of rule per match, before and after.
+// One seat carries the upgrade, everyone else has standard gear. Shows seconds of rule per match (average = without any upgrade).
 function upgrade(kind, i, k, n) {
-  let r = 0;
-  if (kind === 'h') { const m = plain(); m[i][0] = k; r = run(n, m).averageRule[i]; }
-  else for (let p = 0; p < 4; p++) { const m = plain(); m[p][1] = k; r += run(Math.ceil(n / 4), m).averageRule[p] / 4; }
-  return +r.toFixed(1);
+  let rule = 0, count = 0;
+  for (let m = 0; m < n; m++) {
+    const g = S.PLAIN(); g[kind === 'h' ? i : S.HERO.length + i] = k;
+    const seat = m % 4, one = v => [0, 1, 2, 3].map(s => s === seat ? v : null);
+    // the opener is drawn at random, as the test seat would otherwise open too often
+    const G = S.newGame(Math.floor(m / 4) % 4, -1, { gear: one(g), heroes: one(kind === 'h' ? i : null), bosses: one(kind === 'b' ? i : null) });
+    while (G.winner == null && G.t < 900) { S.step(1 / 60, null); G.fx = []; }
+    rule += G.P[seat].score; count++;
+  }
+  return rule / count;
+}
+function upgrades(n, only) {
+  for (const [kind, list, own] of [['h', S.HMOD, S.HERO], ['b', S.BMOD, S.BOSSES]]) list.forEach((l, i) => {
+    if (only && !`${kind}${i}`.startsWith(only)) return;
+    const base = upgrade(kind, i, -1, n); l.forEach((u, k) => console.log(`${own[i].n}: ${u.n}  ${base.toFixed(1)} -> ${upgrade(kind, i, k, n).toFixed(1)}`));
+  });
 }
 module.exports = run;
-if (require.main === module) {
-  if (process.argv[2] === 'upgrades') {
-    const n = +process.argv[3] || 80, only = process.argv[4], base = run(only ? 8 : n * 2, plain()).averageRule, mean = +(base.reduce((a, b) => a + b) / 4).toFixed(1);
-    if (!only) console.log('standard', Object.fromEntries(S.HERO.map((h, i) => [h.n, base[i]])), 'mean', mean);
-    S.HMOD.forEach((l, i) => l.forEach((u, k) => { if (!only || only === `h${i}${k}`) console.log(`${S.HERO[i].n}: ${u.n}`, base[i], '->', upgrade('h', i, k, n)); }));
-    S.BMOD.forEach((u, k) => { if (!only || only === `b${k}`) console.log(`Boss: ${u.n}`, mean, '->', upgrade('b', 0, k, n)); });
-  } else console.log(run(+process.argv[2] || 60));
-}
+if (require.main === module && process.argv[2] === 'upgrades') upgrades(+process.argv[3] || 120, process.argv[4]);
+else if (require.main === module) { const r = run(+process.argv[2] || 60); console.table(r.heroes); console.table(r.bosses); delete r.heroes; delete r.bosses; console.log(r); }
