@@ -14,6 +14,12 @@ test('killing a hero heals the boss', () => {
   assert.ok(hero.dead > 0);
   assert.equal(boss.hp, 700 + boss.max * S.BOSS.feed);
 });
+test('healing reports only what was restored, and nothing at full health', () => {
+  const { S, G, hero } = arena(); G.fx = [];
+  hero.hp = hero.max - 10; S.mend(hero, 40, hero); S.mend(hero, 40, hero);
+  const heals = G.fx.filter(f => f.k === 'heal');
+  assert.equal(heals.length, 1); assert.ok(Math.abs(heals[0].d - 10) < 1e-9);
+});
 test('standing alone at the throne makes that hero the boss', () => {
   const { S, G, boss, hero } = arena();
   boss.rage = true; S.hurt(boss, 99999, hero);

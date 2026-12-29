@@ -61,3 +61,5 @@ button,select{font:700 17px "Alegreya Sans",system-ui,sans-serif;min-height:44px
 #reward button{background:var(--c);color:#fff;text-align:left;padding:12px 14px;display:grid;gap:3px;align-content:start;line-height:1.25}
 #reward button small{font-size:14px;font-weight:700}#reward button b{font-size:21px}#reward button span{font-weight:500;font-size:15px}
 #reward button:hover{filter:brightness(1.12)}#reward :focus-visible{outline-color:#1c1331}
+#nums b{position:absolute;left:0;top:0;font-weight:800;line-height:1;white-space:nowrap;text-shadow:0 0 3px #1c1331,0 2px 2px #1c1331,0 0 8px #1c1331}
+#nums .dealt{color:#fff}#nums .took{color:#ff8a6e}#nums .heal{color:#7df0b4}

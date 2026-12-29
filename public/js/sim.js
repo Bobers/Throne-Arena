@@ -59,12 +59,14 @@ function crown(b){G.phase='fight';G.grace=T.grace;G.start=G.t;G.shots=[];G.spawn
 function fall(b){G.phase='throne';G.fallT=G.t;G.reigns.push(G.t-G.start);b.out=true;b.cast=b.leap=b.beam=null;b.hp=0;G.shots=[];G.spawn=[];G.rings=[];G.domes=[];
   for(const q of G.P)if(q!==b){if(q.dead)spawn(q);q.hp=q.max;q.cd.skill=0}
   fx('fall',{x:b.x,y:b.y,z:b.z,yaw:b.yaw,i:b.i});G.msg='The throne is empty';G.msgT=3}
+// Heals q on behalf of o and reports what was really restored.
+function mend(q,v,o){const h=q.hp;q.hp=Math.min(q.max,q.hp+v);if(q.hp-h>=1)fx('heal',{o:o.i,q:q.i,d:q.hp-h})}
 function hurt(t,d,from){if(!alive(t)||t.inv>0||G.grace>0)return false;
   if(!t.boss&&G.domes.some(o=>Math.hypot(t.x-o.x,t.y-o.y,t.z-o.z)<o.R&&(G.phase==='fight'||o.o===t.i)))d*=.3;
   if(!t.boss&&!from.boss)d*=.8*HERO[from.i].duel*(1+(G.t-G.fallT)/18);
-  t.hp-=d;t.flash=.1;t.calm=0;t.claim=Math.max(0,t.claim-.3);from.dealt+=d;fx('hit',{o:from.i,q:t.i,d});
+  t.hp-=d;t.flash=.1;t.calm=0;t.claim=Math.max(0,t.claim-.3);from.dealt+=d;fx('hit',{o:from.i,q:t.i,d,...G.at});
   if(t.boss&&!t.rage&&t.hp<t.max*BOSS.rage){roar(t);return true}
-  if(t.hp<=0){t.hp=0;if(t.boss)fall(t);else{t.dead=T.respawn;t.claim=0;if(from.boss){from.hp=Math.min(from.max,from.hp+from.max*bs(from).feed);fx('feed',{x:t.x,y:t.y,z:t.z,i:t.i})}fx('die',{x:t.x,y:t.y,z:t.z,i:t.i})}}return true}
+  if(t.hp<=0){t.hp=0;if(t.boss)fall(t);else{t.dead=T.respawn;t.claim=0;if(from.boss){mend(from,from.max*bs(from).feed,from);fx('feed',{x:t.x,y:t.y,z:t.z,i:t.i})}fx('die',{x:t.x,y:t.y,z:t.z,i:t.i})}}return true}
 // Second wind: once per reign the boss cannot be killed past the rage line; it clears the air and speeds up.
 function roar(b){b.rage=true;b.hp=Math.max(b.hp,b.max*(BOSS.rage-.05));b.inv=1.3;b.cast=b.beam=null;for(const k in b.cd)b.cd[k]=0;for(const s of G.shots)s.gone=1;
   for(const q of foes(b))if(flat(b,q)<45)push(q,b.x,b.y-2,b.z,24);fx('roar',{x:b.x,y:b.y,z:b.z});G.msg='The boss is enraged';G.msgT=2}
@@ -77,7 +79,7 @@ function blast(s){const o=G.P[s.o];
   if(s.split)for(let k=0;k<s.split;k++){const a=k*6.283/s.split+.6;G.spawn.push({o:s.o,x:s.x-s.vx*.012,y:s.y+.6,z:s.z-s.vz*.012,vx:Math.sin(a)*7,vy:9,vz:Math.cos(a)*7,v:11,dmg:8,R:3.4,kb:7,g:22,life:3})}
   fx('boom',{x:s.x,y:s.y,z:s.z,R:s.R,i:s.o,big:s.big||s.rock,heal:s.heal});
   for(const q of G.P){if(!alive(q))continue;const d=gap(q,s.x,s.y,s.z);if(d>s.R)continue;const k=1-.6*d/s.R,foe=foes(o).includes(q);
-    if(foe){const h0=q.hp;if(hurt(q,s.dmg*k,o)&&s.leech&&!o.boss&&!o.dead)o.hp=Math.min(o.max,o.hp+Math.max(0,h0-q.hp)*s.leech)}else if(s.heal&&q!==o&&!q.boss&&G.phase==='fight')q.hp=Math.min(q.max,q.hp+s.heal*k);
+    if(foe){const h0=q.hp;G.at={x:s.x,y:s.y,z:s.z};const ok=hurt(q,s.dmg*k,o);G.at=null;if(ok&&s.leech&&!o.boss&&!o.dead)mend(o,Math.max(0,h0-q.hp)*s.leech,o)}else if(s.heal&&q!==o&&!q.boss&&G.phase==='fight')mend(q,s.heal*k,o);
     if(alive(q)&&!q.boss&&!(q.inv>0&&q!==o))push(q,s.x,s.y,s.z,s.kb*k*(q===o?1:foe?.85:.6))}}
 function pound(p,x,z,R,dmg,kb){const y=H(x,z);fx('pound',{x,y,z,R});
   for(const q of foes(p))if(Math.hypot(q.x-x,q.z-z)<R&&q.y-H(q.x,q.z)<7){const ok=hurt(q,dmg,p);if(ok&&alive(q))push(q,x,y-3,z,kb)}}
@@ -104,7 +106,7 @@ function act(p,I){
   if(I.skill&&p.cd.skill<=0){p.cd.skill=h.scd;
     if(p.i===0)shoot(p,I.aim,{v:42,dmg:120,R:10,kb:30,big:1});
     if(p.i===1)for(let k=0;k<10;k++)shoot(p,I.aim,{...base,home:4,sp:.7,up:.35});
-    if(p.i===2){fx('pulse',{x:p.x,y:p.y,z:p.z,R:15});for(const q of G.P)if(alive(q)&&!q.boss&&flat(p,q)<15&&(q===p||G.phase==='fight'))q.hp=Math.min(q.max,q.hp+55)}
+    if(p.i===2){fx('pulse',{x:p.x,y:p.y,z:p.z,R:15});for(const q of G.P)if(alive(q)&&!q.boss&&flat(p,q)<15&&(q===p||G.phase==='fight'))mend(q,55,p)}
     if(p.i===3)G.domes.push({x:p.x,y:p.y,z:p.z,R:6.5,t:4,o:p.i})}}
 function walk(p,dx,dz){const r=p.boss?2.5:.5,st=p.boss?6:.65,f=p.boss?0:1;let ok=true;
   if(H(p.x+dx+Math.sign(dx)*r*f,p.z)<=p.y+st)p.x+=dx;else{p.vx*=.2;ok=false}

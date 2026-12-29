@@ -1,7 +1,7 @@
 // ==== Online play. One browser (the host) runs the match; the others send input and draw what it reports. ====
 // Everything travels as presence: absolute state, latest wins, 4 KiB at most. Other people's values are untrusted.
 let room=null,roomDead=false;const RT=x=>Math.round(x),N=(v,m)=>Number.isFinite(v)?Math.max(-m,Math.min(m,v)):0,KS=['fire','skill','dash','jump'],
-  FK=['boom','shoot','pound','die','dash','pulse','crown','fall','hit','wind','burn','swat','roar','feed'],nm=v=>typeof v==='string'?v.replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,14):'';
+  FK=['boom','shoot','pound','die','dash','pulse','crown','fall','hit','wind','burn','swat','roar','feed','heal'],nm=v=>typeof v==='string'?v.replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,14):'';
 const people=()=>room?room.peers().filter(p=>p.kind==='viewer'):[],mine=()=>people().find(p=>p.sameTab);
 const liveHost=()=>people().filter(p=>!p.sameTab&&p.presence.hs&&p.presence.hs.w==null&&Array.isArray(p.presence.hs.s)).sort((a,b)=>N(a.presence.hs.t0,1e15)-N(b.presence.hs.t0,1e15))[0];
 const nick=()=>nm($('#nick').value)||'Player';

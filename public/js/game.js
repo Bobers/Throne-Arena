@@ -120,7 +120,8 @@ function effects(){for(const f of G.fx){const p=G.P[me],near=f.x==null?0:1/(1+Ma
   if(f.k==='pulse')for(let i=0;i<48;i++){const a=i*.262,r=4+i%3*5;puff(f.x+Math.sin(a)*r,f.y+.5,f.z+Math.cos(a)*r,0,5+i%4,0,.28,.8,'#59e39b')}
   if(f.k==='crown'){snd(0,0,1,1.6,900,55);shake+=1.2;for(let i=0;i<70;i++){const a=i*.09;puff(0,T.top+1+i%5*2,0,Math.sin(a)*34,rs()*3,Math.cos(a)*34,1.1,.9,i%2?HERO[f.i].c:'#ffcf3f')}}
   if(f.k==='fall'){corpse={...f,t:0};snd(f.x,f.z,1,1.5,400,60);shake+=near*1.5}
-  if(f.k==='hit'){if(f.o===me)hitT=.12;if(f.q===me){hurtT=Math.min(1,.35+f.d/90);shake+=Math.min(1.4,f.d/45)}}}
+  if(f.k==='heal'){if(f.q===me)num('me','heal',f.d);else if(f.o===me)num('b'+f.q,'heal',f.d,G.P[f.q])}
+  if(f.k==='hit'){if(f.q===me)num('mh','took',f.d);else if(f.o===me)num('d'+f.q,'dealt',f.d,G.P[f.q],f.x||f.z?f:null);if(f.o===me)hitT=.12;if(f.q===me){hurtT=Math.min(1,.35+f.d/90);shake+=Math.min(1.4,f.d/45)}}}
   G.fx=[]}
 function pose(g,p,t,dt){const u=g.userData,sp=Math.hypot(p.vx,p.vz),w=t*(p.boss?4.6:13),k=Math.min(1,sp/8);
   if(!p.boss){g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;const s=p.air?.7:Math.sin(w)*k*.9;u.L.rotation.x=s;u.R.rotation.x=p.air?-.5:-s;u.a.rotation.x=-p.pitch;return}
@@ -157,7 +158,18 @@ function render(dt,t){const w=innerWidth,h=innerHeight,cs=cv.clientWidth,ch=cv.c
   L=Math.max(L,p.boss?8:1.2);cam.position.set(fx0-d.x*L,fy-d.y*L,fz-d.z*L);cam.lookAt(cam.position.x+d.x,cam.position.y+d.y,cam.position.z+d.z);
   if(!still())shake*=Math.exp(-6*dt);shake=Math.min(shake,2.5);const q=matchMedia('(prefers-reduced-motion:reduce)').matches?0:shake*.022;cam.rotation.z+=0;cam.rotateX(Math.sin(t*71)*q);cam.rotateY(Math.sin(t*57)*q);
   const f1=p.boss?20:28;sun.target.position.set(p.x+Math.sin(yaw)*f1,0,p.z+Math.cos(yaw)*f1);sun.position.copy(sun.target.position).add(v.set(-75,62,82));
-  hud(p,b,dt,cs,ch);rn.render(sc,cam)}
+  hud(p,b,dt,cs,ch);drawNums(dt,cs,ch);rn.render(sc,cam)}
+// Floating numbers. Hits on the same target in quick succession add up in one number instead of piling up.
+const NU=[],NE=[...Array(12)].map(()=>{const e=document.createElement('b');e.hidden=true;$('#nums').append(e);return e});
+function num(key,kind,d,q,at){let n=NU.find(n=>n.key===key&&n.age<.5);
+  if(n){n.d+=d;n.age=Math.min(n.age,.1)}else{n={key,kind,d,age:0,side:rs()};NU.push(n);if(NU.length>NE.length)NU.shift()}
+  n.pop=1;if(q){const y=q.boss?(at?Math.max(at.y,q.y+3):q.y+9):q.y+2.6;n.x=q.boss&&at?at.x:q.x;n.y=y+1;n.z=q.boss&&at?at.z:q.z}}
+function drawNums(dt,w,h){let own=null;for(let i=0;i<NE.length;i++){const n=NU[i],e=NE[i];if(!n){if(!e.hidden)e.hidden=true;continue}
+    if(!still()){n.age+=dt;n.pop=Math.max(0,n.pop-dt*7)}if(n.age>1.1){NU.splice(i--,1);if(!NU[i+1])e.hidden=true;continue}
+    let x,y,ok=true;if(n.x==null){own=own||$('#hp').getBoundingClientRect();const slim=own.width<150,heal=n.kind==='heal';x=slim?Math.max(52,Math.min(w-52,own.left+own.width/2)):own.left+own.width*(heal?.72:.24);y=own.top-22-(slim&&heal?44:0)-n.age*34}
+    else{v.set(n.x,n.y+n.age*1.2,n.z).project(cam);ok=v.z<1&&Math.abs(v.x)<1&&Math.abs(v.y)<1;x=(v.x+1)*w/2+n.side*34;y=(1-v.y)*h/2-n.age*40}
+    e.hidden=!ok||n.d<.5;if(e.hidden)continue;e.className=n.kind;const t=(n.kind==='heal'?'+':n.kind==='took'?'\u2212':'')+Math.round(n.d);if(e._t!==t)e.textContent=e._t=t;
+    e.style.fontSize=Math.min(46,20+Math.sqrt(n.d)*1.7)+'px';e.style.opacity=Math.min(1,(1.1-n.age)*3);e.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%) scale(${1+n.pop*.3})`}}
 const sd=[...$('#score').children];
 function hud(p,b,dt,w,h){sd.forEach((d,i)=>{const q=G.P[i];d.firstChild.textContent=`${i===me?'You':who(i)} ${Math.floor(q.score)}s`;d.querySelector('b').style.width=q.score/T.win*100+'%'});
   $('#boss').hidden=!b;if(b){$('#boss b').style.width=b.hp/b.max*100+'%';$('#boss').className=b.rage?'rage':''}
