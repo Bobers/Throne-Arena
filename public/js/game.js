@@ -4,7 +4,7 @@ $('#cards').innerHTML=HERO.map((h,i)=>`<label style="--c:${h.c}"><input type="ra
 $('#score').innerHTML=HERO.map(h=>`<div><span></span><i><b style="background:${h.c}"></b></i></div>`).join('');
 $('#tags').innerHTML=[0,1,2,3,4].map(i=>`<div class="tag" hidden><span></span><i><b></b></i></div>`).join('');
 if(coarse)$('#keys').textContent='The left stick moves, dragging on the scene aims, and the four buttons fire, use your skill, dash and jump. Fire at your own feet while jumping to rocket jump. Rockets shove allies too.';
-const rn=new THREE.WebGLRenderer({canvas:cv,antialias:!coarse,powerPreference:'high-performance'});
+let rn;try{rn=new THREE.WebGLRenderer({canvas:cv,antialias:!coarse,powerPreference:'high-performance'})}catch(e){$('#mp').textContent='This browser has 3D graphics (WebGL) turned off, so the game cannot start. Turn on hardware acceleration in the browser settings, or open this page in another browser.';for(const b of ['#ghero','#gboss','#gnet'])$(b).disabled=true;$('#ghero').textContent='3D is not available';throw e}
 rn.setPixelRatio(Math.min(coarse?1.5:2,devicePixelRatio||1));rn.shadowMap.enabled=true;rn.outputEncoding=THREE.sRGBEncoding;
 const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(68,1,.2,700);sc.fog=new THREE.Fog('#d99a9c',70,330);
 sc.add(new THREE.HemisphereLight('#cdbcff','#7a4a55',.75));
@@ -173,7 +173,7 @@ function end(){run=false;clear();if(document.pointerLockElement)document.exitPoi
 function begin(boss){net=null;audio();me=+$('input[name=p1]:checked').value;newGame(boss?me:(me+1+Math.floor(Math.random()*3))%4,me);show(boss)}
 function show(boss){yaw=yawTo(G.P[me],C0);if(boss)yaw=0;pitch=boss?-.25:.05;cy=G.P[me].y;corpse=null;CM.visible=false;clear();shake=0;paused=false;run=true;$('#menu').hidden=true;$('#hud').hidden=false;document.activeElement.blur();if(!coarse)lock()}
 $('#ghero').onclick=()=>begin(false);$('#gboss').onclick=()=>begin(true);
-let last=0,acc=0,wasB=null;
+let last=0,ticked=0,undrawn=false,acc=0,wasB=null;
 function facing(gone){const p=G.P[me];if(gone&&alive(p)&&!p.boss){yaw=yawTo(p,C0);pitch=.05}if(p.boss!==wasB){wasB=p.boss;pitch=wasB?-.2:.05}}
 const idle=()=>({mx:0,mz:0,yaw,pitch,aim:{x:0,y:0,z:0}});
 let jumpT=0;

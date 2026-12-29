@@ -4,9 +4,14 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "dev": "npx --yes serve public -l 3000",
-    "test": "node tests/sim.test.js",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test tests/sim.test.js tests/signal.test.mjs",
     "balance": "node tests/balance.js 60"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.0.0"
+  }
 }

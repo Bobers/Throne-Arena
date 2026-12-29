@@ -2,7 +2,7 @@
 
 Three small heroes with rocket launchers against one giant boss. When the boss falls, the heroes fight each other for the throne, and the winner becomes the next boss. First to 90 seconds of rule wins.
 
-A static site with no build step and no server code.
+A static site with no build step, plus one small function that helps browsers find each other.
 
 ## Layout
 
@@ -12,6 +12,7 @@ A static site with no build step and no server code.
 | `public/js/game.js` | 3D scene, effects, sound, input, HUD |
 | `public/js/net.js` | Online play: the host runs the match, the others predict their own movement |
 | `public/js/main.js` | Start-up |
+| `api/signal.mjs`, `lib/signal.mjs` | Passes the first handshake between two browsers |
 | `public/vendor/` | Three.js r128 and PeerJS 1.5.4 (both MIT) |
 | `tests/` | Rule tests and bot balance runs |
 
@@ -27,6 +28,11 @@ A static site with no build step and no server code.
 
 ## Online play
 
-The player who creates the invite link runs the match; friends' browsers connect to it over WebRTC. The public PeerJS server introduces them and relays traffic when a network blocks direct connections. To use your own (`npx peer --port 9000`), set `PEER` in `public/js/net.js`.
+The player who creates the invite link runs the match; friends' browsers connect to it over WebRTC. Two routes introduce them, and the first that works wins:
+
+1. `/api/signal` on this site. It keeps each handshake for a minute in Vercel's Runtime Cache, so there is no database to set up.
+2. The public PeerJS server. To use your own (`npx peer --port 9000`), set `PEER` in `public/js/net.js`.
+
+The PeerJS TURN servers relay traffic when a network blocks direct connections.
 
 Directly connected players can see each other's IP address.
