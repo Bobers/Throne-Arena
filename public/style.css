@@ -77,3 +77,4 @@ button,select{font:700 17px "Alegreya Sans",system-ui,sans-serif;min-height:44px
 #forms{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 #bar button u.heat{background:#ff5a3699}
 #opts{position:sticky;bottom:-24px;z-index:1;padding:12px 0 16px;background:linear-gradient(#2b1f4500,#2b1f45 30%)}
+#cross.lock{border-color:#e3a6ff;border-style:dashed}

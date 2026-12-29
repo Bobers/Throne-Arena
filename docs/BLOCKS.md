@@ -58,7 +58,7 @@ What each block offers. Anything not listed is private and may change.
 | Mortar | Wide lobbed blast, shield dome | Slow shells |
 | Gunner | Machine gun, faster the longer you hold | Slow start, spread |
 | Railgun | Exact shot through everything, 70% goes through the Warden's shield | Visible charge, no splash |
-| Channeler | Lock-on beam, damage climbs from 14 to 62 a second in 3.5 s | Short range, resets when it lets go |
+| Channeler | Lock-on beam, damage climbs from 14 to 58 a second in 3.5 s | 60 m range with half damage at the end, resets when it lets go |
 
 **Add a hero:** one entry at the end of `HERO` in `heroes.js`; the fields are explained at the top of that file. Then a weapon shape in `makeHero` in `game.js`, a name in the hero bounties in `progress.js`, and, for a new kind of effect, a drawing in `arsenal.js` and its name at the end of `FK` in `net.js`. New state on the player must be sent in `hostSend` and read in `take`.
 

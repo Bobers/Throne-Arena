@@ -83,9 +83,10 @@ function ray(p,A,o){const m=muzzle(p),sp=o.sp||0;let dx=A.x-m.x,dy=A.y-m.y,dz=A.
   return{x,y,z,dx,dy,dz,hits}}
 // The target closest to the crosshair, in range and in sight. The one already held is kept more easily.
 function lockOn(p,A,range,held){const m=muzzle(p),ax=A.x-m.x,ay=A.y-m.y,az=A.z-m.z,al=Math.hypot(ax,ay,az)||1;let best=null,bs0=1;
-  for(const q of marks(p)){const qy=q.y+(q.boss?7:q.husk?.7:1.1),dx=q.x-m.x,dy=qy-m.y,dz=q.z-m.z,l=Math.hypot(dx,dy,dz)||1;if(l-(q.boss?BOSS.r:0)>range)continue;
-    const wide=(q.boss?5.5:1.6)/l+.07,off=Math.acos(Math.max(-1,Math.min(1,(ax*dx+ay*dy+az*dz)/al/l)))/wide*(q===held?.6:1);if(off>=bs0)continue;
-    let ok=true;for(let t=1;t<l-1;t+=1){const x=m.x+dx/l*t,y=m.y+dy/l*t,z=m.z+dz/l*t;if(y<H(x,z)-.2||inPil(x,z)){ok=false;break}}if(ok){best=q;bs0=off}}
+  const tall=q=>q.boss?[7,12,3]:q.husk?[.7]:[1.1];// heights to try; one clear line is enough
+  for(const q of marks(p)){const dx=q.x-m.x,dz=q.z-m.z;if(Math.hypot(dx,dz)-(q.boss?BOSS.r:0)>range)continue;
+    for(const h of tall(q)){const dy=q.y+h-m.y,l=Math.hypot(dx,dy,dz)||1,wide=(q.boss?5.5:1.6)/l+.07,off=Math.acos(Math.max(-1,Math.min(1,(ax*dx+ay*dy+az*dz)/al/l)))/wide*(q===held?.6:1);if(off>=bs0)continue;
+      let ok=true;for(let t=1;t<l-1;t+=1){const x=m.x+dx/l*t,y=m.y+dy/l*t,z=m.z+dz/l*t;if(y<H(x,z)-.2||inPil(x,z)){ok=false;break}}if(ok){best=q;bs0=off}}}
   return best}
 function blast(s){const o=G.P[s.o];fx('boom',{x:s.x,y:s.y,z:s.z,R:s.R,i:s.o,big:s.big||s.rock,heal:s.heal});
   if(s.pool&&G.phase==='fight'){if(G.pools.length>=6)G.pools.shift();G.pools.push({x:s.x,z:s.z,R:s.R,t:s.pool,k:0,dps:BOSSES[2].fire.dps,o:s.o})}

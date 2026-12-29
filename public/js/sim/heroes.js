@@ -45,10 +45,12 @@ const HERO=[
     use:p=>p.chg?p.chg.t/p.chg.len:0},
   // Channel gun: stays on one target; every tick hurts more than the last.
   {n:'Channeler',c:'#a03fd0',d:'Beam that locks on. Every tick hurts more. Surge: full power at once.',
-    hp:115,duel:.98,want:24,far:36,cd:.15,sk:'Surge',scd:12,range:38,low:14,high:62,climb:3.5,hold:.6,surge:3,
-    fire(p){const t=p.tg;if(!t||!p.ch)return;p.cd.fire=this.cd;const d=(this.low+(this.high-this.low)*p.ramp)*this.cd;fx('tick',{x:p.ch.x,y:p.ch.y,z:p.ch.z,o:p.i,d:p.ramp*100});hurt(t,d,p,{x:p.x,z:p.z})},
+    hp:115,duel:.6,want:30,far:56,cd:.15,sk:'Surge',scd:12,range:60,full:40,edge:.5,low:14,high:58,climb:3.5,hold:.6,surge:3,
+    // full damage up to `full` metres, falling to `edge` of it at `range`
+    fire(p){const t=p.tg;if(!t||!p.ch||p.ch.free)return;p.cd.fire=this.cd;const far=Math.max(0,Math.min(1,(flat(p,t)-this.full)/(this.range-this.full))),d=(this.low+(this.high-this.low)*p.ramp)*this.cd*(1-(1-this.edge)*far);fx('tick',{x:p.ch.x,y:p.ch.y,z:p.ch.z,o:p.i,d:p.ramp*100});hurt(t,d,p,{x:p.x,z:p.z})},
     skill(p){p.ramp=1;p.sg=this.surge},
     tick(p,I,dt){p.sg=Math.max(0,p.sg-dt);const t=I.fire?lockOn(p,I.aim,this.range,p.tg):null;
       if(t){if(t!==p.tg){if(p.sg<=0)p.ramp=0;p.tg=t}p.lost=0;p.ramp=Math.min(1,p.ramp+dt/this.climb);p.ch={x:t.x,y:t.y+(t.boss?7:t.husk?.7:1.1),z:t.z}}
-      else{p.ch=null;p.lost+=dt;if(p.lost>this.hold){p.tg=null;if(p.sg<=0)p.ramp=0}}},
+      else{// the beam always shows while the button is down, also when it reaches nobody
+        const r=I.fire?ray(p,I.aim,{range:this.range}):null;p.ch=r&&{x:r.x,y:r.y,z:r.z,free:1};p.lost+=dt;if(p.lost>this.hold){p.tg=null;if(p.sg<=0)p.ramp=0}}},
     use:p=>p.ramp}];

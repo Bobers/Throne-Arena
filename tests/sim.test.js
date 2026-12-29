@@ -66,3 +66,8 @@ test('who the broodmother kills rises as husks, and husks die with her', () => {
 test('every match has four different heroes', () => {
   const S = load(); for (let i = 0; i < 200; i++) assert.equal(new Set(S.newGame(0, -1, { heroes: [i % 7] }).P.map(p => p.k)).size, 4);
 });
+test('channeler shows a beam even when it reaches nobody, and reaches the boss from 55 metres', () => {
+  const at = z => { const S = load(), G = S.newGame(0, -1, { heroes: [0, 6, 2, 3], bosses: [0] }), p = G.P[1]; G.grace = 0;
+    for (let i = 0; i < 60; i++) { p.x = 0; p.z = z; p.y = S.H(0, z); p.vx = p.vz = 0; G.P[0].x = G.P[0].z = 0; G.P[2].x = G.P[3].x = 80; p.dead = 0; S.step(1 / 60, G.P.map((q, k) => input(q, k === 1 ? { fire: true, yaw: Math.PI } : {}))); } return p; };
+  const far = at(78), near = at(55); assert.ok(far.ch && far.ch.free); assert.equal(far.dealt, 0); assert.ok(near.ch && !near.ch.free); assert.ok(near.dealt > 0);
+});
