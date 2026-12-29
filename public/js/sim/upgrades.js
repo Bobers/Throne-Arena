@@ -15,7 +15,7 @@ const HMOD=[
   [{n:'Long coil',d:'Charges almost twice as long for a much bigger hit.',s:{wind:.9,dmg:112}},
    {n:'Snap shot',d:'Fires almost without a charge. Much less damage.',s:{wind:.15,dmg:71}}],
   [{n:'Slow burn',d:'Starts weaker and climbs longer, to a far higher peak.',s:{low:8,high:80,climb:5.5}},
-   {n:'Siphon',d:'Damage you deal heals you. The beam peaks lower.',s:{leech:.18,high:50}}]];
+   {n:'Siphon',d:'Damage you deal heals you. The beam peaks lower.',s:{leech:.2,high:55}}]];
 const BMOD=[
   [{n:'Aftershock',d:'Quake sends five rings instead of three. Each ring hurts less.',s:{skill:{waves:5,dmg:42}}},
    {n:'Pouncer',d:'Leap recharges almost twice as fast. It hits a smaller area for less.',s:{dash:{cd:3.4,R:10.5,dmg:85}}},
