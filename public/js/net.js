@@ -7,7 +7,7 @@ const liveHost=()=>people().filter(p=>!p.sameTab&&p.presence.hs&&p.presence.hs.w
 const nick=()=>nm($('#nick').value)||'Player';
 let pend=false;
 function lobby(){const b=$('#gnet'),w=$('#who');if(!room)return;const o=people().filter(p=>!p.sameTab),h=liveHost(),on=room.connected();
-  if(room.hub){b.disabled=!on;b.textContent='Start online match';w.textContent=!on?'Creating the link':o.length?`Here now: ${o.map(p=>nm(p.presence.n)||'Someone').join(', ')}. Start when you like, others can still drop in.`:'Send this link to your friends. Keep this page open: your browser runs the match.';return}
+  if(room.hub){b.disabled=!on;b.textContent='Start online match';w.textContent=!on?room.why||'Creating the link':o.length?`Here now: ${o.map(p=>nm(p.presence.n)||'Someone').join(', ')}. Start when you like, others can still drop in.`:'Send this link to your friends. Keep this page open: your browser runs the match.';return}
   b.disabled=!on||pend;b.textContent=pend?'Waiting for the start':h?'Join the match':'Join when it starts';
   w.textContent=!on?room.why||'Connecting to the match':h?`${nm(h.presence.n)||'Your friend'} is in a match. You take over a bot's seat.`:`Connected to ${nm((o[0]||{presence:{}}).presence.n)||'your friend'}. The match has not started yet.`;
   if(pend&&h&&on){pend=false;joinMatch(h)}}
@@ -15,39 +15,62 @@ try{$('#nick').value=localStorage.getItem('throne-nick')||''}catch(e){}
 $('#nick').oninput=()=>{try{localStorage.setItem('throne-nick',$('#nick').value)}catch(e){}room&&room.presence({n:nick()}).catch(()=>{})};
 $('#nick').onkeydown=e=>{if(e.key==='Enter')$('#gnet').click()};
 // Connection. The player who creates the link is the hub; everyone else connects straight to that browser (WebRTC).
-// A public PeerJS server only introduces the browsers to each other. To use your own, set PEER, e.g. {host:'peer.example.com',port:443,path:'/',secure:true}.
-const PEER=window.PEER_OPTS||{},PRE='throne-arena-v1-',AB='abcdefghjkmnpqrstuvwxyz23456789',clean=o=>{const c={};if(o&&typeof o==='object')for(const k of['n','h','j','in'])if(o[k]!=null)c[k]=o[k];return c};
-function openRoom(code,hub){let peer=null,up=false,seq=0,mineP={},link=null,heard=0,t=null;const cons=new Map(),hs=[],cs=[],R={hub,why:'',code};let list=[],myId='';
+// Two independent routes introduce the browsers to each other, and the first that works wins:
+//   1. /api/signal on this site, which ad blockers leave alone
+//   2. the public PeerJS server (set PEER to use your own, e.g. {host:'peer.example.com',port:443,path:'/',secure:true})
+const PEER=window.PEER_OPTS||{},PRE='throne-arena-v1-',AB='abcdefghjkmnpqrstuvwxyz23456789',rid=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>AB[v%AB.length]).join(''),
+  clean=o=>{const c={};if(o&&typeof o==='object')for(const k of['n','h','j','in'])if(o[k]!=null)c[k]=o[k];return c};
+const ICE=()=>({iceServers:[...((window.peerjs&&peerjs.util.defaultConfig.iceServers)||[{urls:'stun:stun.l.google.com:19302'}]),{urls:'stun:stun.cloudflare.com:3478'}]});
+const signal=async(q,body)=>{const r=await fetch('/api/signal'+q,body?{method:'POST',body:JSON.stringify(body)}:{cache:'no-store'});if(!r.ok)throw Error('site '+r.status);return r.json()};
+const gathered=pc=>new Promise(ok=>{if(pc.iceGatheringState==='complete')return ok();const t=setTimeout(ok,2500);pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);ok()}})});
+// a raw data channel, given the few members of a PeerJS connection that openRoom uses
+function wrap(pc,dc,id){const h={};let gone=false;const end=()=>{if(!gone){gone=true;try{pc.close()}catch(e){}h.close&&h.close()}};
+  dc.onopen=()=>h.open&&h.open();dc.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}h.data&&h.data(m)};dc.onclose=end;pc.onconnectionstatechange=()=>{if(/failed|closed/.test(pc.connectionState))end()};
+  return{peer:id,dataChannel:dc,get open(){return dc.readyState==='open'},send:o=>dc.send(JSON.stringify(o)),on:(e,f)=>{h[e]=f;if(e==='open'&&dc.readyState==='open')f()},close:end}}
+function openRoom(code,hub){let peer=null,up=false,seq=0,mineP={},link=null,heard=0,peerErr='',siteErr='',myId=hub?PRE+code:'',list=[];const cons=new Map(),hs=[],cs=[],ways=new Set(),R={hub,why:'',code},wait=ms=>new Promise(r=>setTimeout(r,ms));
   const build=()=>{if(hub)list=[{peer:myId,kind:'viewer',sameTab:true,presence:mineP},...[...cons.values()].filter(c=>c.p).map(c=>({peer:c.id,kind:'viewer',sameTab:false,presence:c.p}))];hs.forEach(f=>f())};
   const state=v=>{if(up!==v){up=v;cs.forEach(f=>f(v))}build()};
   const put=(c,m)=>{const d=c.dataChannel;if(c.open&&(!d||d.bufferedAmount<60000))try{c.send(m)}catch(e){}};
   const push=()=>{if(hub){const L=list.slice(1).map(p=>[p.peer,{n:p.presence.n,h:p.presence.h,j:p.presence.j}]),m={q:++seq,p:mineP,L};cons.forEach(c=>put(c.c,m))}else if(link)put(link,{q:++seq,p:mineP})};
-  const retry=ms=>{clearTimeout(t);t=setTimeout(boot,ms)};
-  const dial=()=>{if(link)try{link.close()}catch(e){}const c=link=peer.connect(PRE+code,{serialization:'json',reliable:false});let last=0;heard=Date.now();
-    c.on('open',()=>{if(c!==link)return;R.why='';push()});c.on('data',m=>{if(c!==link||!m||typeof m!=='object')return;heard=Date.now();if(!(m.q>last))return;last=m.q;
+  const way=(k,on)=>{on?ways.add(k):ways.delete(k);if(hub){R.why=ways.size?'':`Could not reach a connection service (${[siteErr,peerErr].filter(Boolean).join(', ')||'no answer'}). Trying again.`;state(ways.size>0)}};
+  // hub: a browser wants in
+  const accept=c=>{if(cons.size>=12)return c.on('open',()=>c.close());const o={c,id:c.peer,p:null,q:0,at:Date.now()};
+    c.on('open',()=>{cons.set(c.peer,o);build();push()});c.on('data',m=>{if(!m||typeof m!=='object'||!(m.q>o.q))return;o.q=m.q;o.at=Date.now();o.p=clean(m.p);build()});c.on('close',()=>{if(cons.get(c.peer)===o){cons.delete(c.peer);build()}})};
+  // guest: the first open connection becomes the link, later ones are dropped
+  const offer=(c,id)=>{let last=0;c.on('open',()=>{if(link&&link!==c)return c.close();link=c;myId=id;heard=Date.now();R.why='';push()});
+    c.on('data',m=>{if(c!==link||!m||typeof m!=='object')return;heard=Date.now();if(!(m.q>last))return;last=m.q;
       list=[{peer:PRE+code,kind:'viewer',sameTab:false,presence:m.p&&typeof m.p==='object'?m.p:{}},{peer:myId,kind:'viewer',sameTab:true,presence:mineP},...(Array.isArray(m.L)?m.L:[]).slice(0,12).filter(e=>Array.isArray(e)&&e[0]!==myId).map(e=>({peer:String(e[0]),kind:'viewer',sameTab:false,presence:clean(e[1])}))];if(!up)state(true);else hs.forEach(f=>f())});
-    c.on('close',()=>{if(c===link){link=null;list=[];state(false);retry(1500)}})};
-  function boot(){if(peer)try{peer.destroy()}catch(e){}const me2=peer=hub?new Peer(PRE+code,PEER):new Peer(PEER);
-    peer.on('open',id=>{if(me2!==peer)return;myId=id;if(hub)state(true);else dial()});
-    peer.on('connection',c=>{if(!hub)return c.close();if(cons.size>=12)return c.on('open',()=>c.close());const o={c,id:c.peer,p:null,q:0,at:Date.now()};
-      c.on('open',()=>{cons.set(c.peer,o);build();push()});c.on('data',m=>{if(!m||typeof m!=='object'||!(m.q>o.q))return;o.q=m.q;o.at=Date.now();o.p=clean(m.p);build()});c.on('close',()=>{if(cons.get(c.peer)===o){cons.delete(c.peer);build()}})});
-    peer.on('disconnected',()=>{if(me2===peer&&!peer.destroyed)setTimeout(()=>{if(me2===peer&&!peer.destroyed)try{peer.reconnect()}catch(e){}},2000)});
-    peer.on('error',e=>{if(me2!==peer)return;const k=e.type;
-      if(k==='peer-unavailable'){R.why='The host is not here right now. Trying again.';build();retry(3000)}
-      else if(k==='unavailable-id'){R.why='Reopening your link';build();retry(3000)}
-      else if(k==='browser-incompatible'){R.why='This browser cannot connect to other players.';build()}
-      else if(!up){R.why='Could not reach the connection service. Trying again.';build();retry(4000)}})}
-  setInterval(()=>{const n=Date.now();push();if(hub)cons.forEach((c,k)=>{if(n-c.at>9000){try{c.c.close()}catch(e){}cons.delete(k);build()}});
-    else if(link&&n-heard>9000){R.why='No connection to the host. Trying again.';link=null;list=[];state(false);retry(100)}},1000);
-  addEventListener('pagehide',()=>{try{peer.destroy()}catch(e){}});
-  Object.assign(R,{peers:()=>list,connected:()=>up,onPeers:f=>hs.push(f),onConnection:f=>cs.push(f),presence:async p=>{mineP={...mineP,...p};for(const k in mineP)if(mineP[k]===null)delete mineP[k];const m=list.find(q=>q.sameTab);if(m)m.presence=mineP;if(up)push()}});
-  boot();return R}
+    c.on('close',()=>{if(c===link)drop('The connection closed. Trying again.')})};
+  const drop=why=>{const c=link;link=null;list=[];R.why=why;if(c)try{c.close()}catch(e){}state(false)};
+  // route 1: this site
+  async function siteHub(){const seen=new Set();for(;;){try{const{o}=await signal('?c='+code);siteErr='';if(!ways.has('site'))way('site',true);for(const f of o||[])if(!seen.has(f.g)){seen.add(f.g);answer(f).catch(()=>{})}}catch(e){siteErr=e.message.slice(0,40);way('site',false)}
+    await wait([...cons.values()].filter(c=>c.p).length>=3?9000:siteErr?6000:2500)}}
+  async function answer(f){const pc=new RTCPeerConnection(ICE());pc.ondatachannel=e=>accept(wrap(pc,e.channel,f.g));await pc.setRemoteDescription({type:'offer',sdp:f.s});await pc.setLocalDescription(await pc.createAnswer());await gathered(pc);await signal('',{c:code,g:f.g,s:pc.localDescription.sdp,a:1});setTimeout(()=>{if(!/connected/.test(pc.connectionState))pc.close()},30000)}
+  async function siteGuest(){for(;;){if(!link){const g=rid(14),pc=new RTCPeerConnection(ICE());let got=null;
+        try{const c=wrap(pc,pc.createDataChannel('game',{ordered:false,maxRetransmits:0}),g);offer(c,g);await pc.setLocalDescription(await pc.createOffer());await gathered(pc);await signal('',{c:code,g,s:pc.localDescription.sdp});siteErr='';
+          for(let i=0;i<14&&!link&&!got;i++){await wait(1100);got=(await signal('?c='+code+'&g='+g)).s}
+          if(got&&!link){await pc.setRemoteDescription({type:'answer',sdp:got});for(let i=0;i<24&&!link;i++)await wait(500)}
+        }catch(e){siteErr=e.message.slice(0,40)}
+        if(!link||link.peer!==g)try{pc.close()}catch(e){}
+        if(!link){R.why=got?'Found the host, but a network is blocking the direct connection. Trying again.':siteErr&&peerErr&&peerErr!=='peer-unavailable'?`Could not reach a connection service (${siteErr}, ${peerErr}). Trying again.`:'The host is not here right now. Trying again.';build()}}
+      await wait(1500)}}
+  // route 2: PeerJS
+  function peerRoute(){if(typeof Peer==='undefined'){peerErr='blocked';return}if(!hub&&link)return setTimeout(peerRoute,4000);const p=peer=hub?new Peer(PRE+code,PEER):new Peer(PEER);let over=false;
+    const again=ms=>{if(over)return;over=true;try{p.destroy()}catch(e){}if(hub)way('peer',false);setTimeout(peerRoute,ms)};
+    p.on('open',id=>{peerErr='';if(hub)way('peer',true);else if(link)again(4000);else{const c=p.connect(PRE+code,{serialization:'json',reliable:false});offer(c,id);const chk=()=>{if(over)return;link===c?setTimeout(chk,3000):again(3000)};setTimeout(chk,9000)}});
+    p.on('connection',c=>hub?accept(c):c.close());
+    p.on('disconnected',()=>{if(hub&&!over)again(4000)});
+    p.on('error',e=>{peerErr=e.type;if(!hub&&link&&link.provider===p)return;again(e.type==='peer-unavailable'||e.type==='unavailable-id'?3000:8000)})}
+  setInterval(()=>{const n=Date.now();push();if(hub)cons.forEach((c,k)=>{if(n-c.at>9000){try{c.c.close()}catch(e){}cons.delete(k);build()}});else if(link&&n-heard>9000)drop('No connection to the host. Trying again.')},1000);
+  addEventListener('pagehide',()=>{try{peer&&peer.destroy()}catch(e){}try{link&&link.close()}catch(e){}});
+  Object.assign(R,{peers:()=>list,connected:()=>up,onPeers:f=>hs.push(f),onConnection:f=>cs.push(f),presence:async p=>{mineP={...mineP,...p};for(const k in mineP)if(mineP[k]===null)delete mineP[k];const m=list.find(q=>q.sameTab);if(m)m.presence=mineP;push()}});
+  if(typeof RTCPeerConnection==='undefined')R.why='This browser cannot connect to other players.';else{hub?siteHub():siteGuest();peerRoute()}return R}
 function enter(code,hub){room=openRoom(code,hub);room.presence({n:nick()});room.onPeers(()=>{if(!run)lobby()});room.onConnection(()=>{if(!run)lobby()});
   if(hub){$('#inv').hidden=false;$('#link').value=location.href.split('#')[0]+'#'+code}lobby()}
 const store=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){return null}};
 $('#copy').onclick=async()=>{const l=$('#link');l.select();try{await navigator.clipboard.writeText(l.value)}catch(e){try{document.execCommand('copy')}catch(x){}}$('#copy').textContent='Copied';setTimeout(()=>$('#copy').textContent='Copy link',1500)};
 const joinMatch=h=>{net={role:'join',host:h.peer,names:[],want:+$('input[name=p1]:checked').value,id:null,seen:0,fq:-1,log:[],ex:0,ey:0,ez:0,at:performance.now(),fcd:0,note:''};room.presence({n:nick(),h:net.want,j:1});$('#who').textContent='Joining';$('#gnet').disabled=true;if(!coarse)lock();waitSeat()};
-$('#gnet').onclick=()=>{audio();if(!room){const code=Array.from(crypto.getRandomValues(new Uint8Array(7)),v=>AB[v%AB.length]).join('');store('throne-own',code);history.replaceState(null,'','#'+code);return enter(code,true)}
+$('#gnet').onclick=()=>{audio();if(!room){const code=rid(7);store('throne-own',code);history.replaceState(null,'','#'+code);return enter(code,true)}
   if(room.hub)return hostStart(+$('input[name=p1]:checked').value);const h=liveHost();if(h)joinMatch(h);else{pend=true;lobby()}};
 {const c=location.hash.slice(1).toLowerCase();if(/^[a-z0-9]{5,12}$/.test(c))enter(c,store('throne-own')===c)}
 addEventListener('hashchange',()=>location.reload());
@@ -64,7 +87,7 @@ function hostInputs(all){const P=people(),now=performance.now();
     if(now-net.rx[i].t>5000)continue;// silent for 5 s: a bot plays the seat until they return
     const b=N(a[8],15)|0;all[i]={mx:N(a[1],100)/100,mz:N(a[2],100)/100,yaw:N(a[3],1e6)/1000,pitch:N(a[4],1500)/1000,aim:{x:N(a[5],3000)/10,y:N(a[6],3000)/10,z:N(a[7],3000)/10},fire:!!(b&1),skill:!!(b&2),dash:!!(b&4),jump:!!(b&8)}}}
 function hostLog(){const now=performance.now();for(const f of G.fx)if(!f.sent){f.sent=1;if(f.k==='wind')continue;net.log.push({t:now,a:[FK.indexOf(f.k),RT(f.x||0),RT((f.y||0)*2),RT(f.z||0),RT(f.R||0),f.i||0,f.o||0,f.q||0,RT(f.d||0),RT((f.yaw||0)*100),(f.big?1:0)|(f.heal?2:0)]});net.fq++}
-  if(document.hidden)G.fx=[]}
+  if(undrawn)G.fx=[]}
 function hostSend(force){const now=performance.now();if(!force&&now-net.sent<32)return;net.sent=now;while(net.log.length&&now-net.log[0].t>220)net.log.shift();
   const P=G.P.map((p,i)=>{const r=net.rx[i],c=p.cast,l=p.leap,b=p.beam;return[(p.boss?1:0)|(p.out?2:0)|(p.air?4:0)|(p.rage?8:0),RT(p.hp),RT(p.x*100),RT(p.y*100),RT(p.z*100),RT(p.yaw*1000),RT(p.pitch*100),RT(p.vx*10),RT(p.vy*10),RT(p.vz*10),RT(p.dead*10),RT(p.claim*100),RT(p.score*10),RT(p.dashT*100),RT(p.inv*100),
     KS.map(k=>RT(p.cd[k]*10)),r&&net.seats[i]?[r.a,RT(now-r.t)]:0,c?[KS.indexOf(c.k),RT(c.t*100),c.x==null?0:RT(c.x*10),c.z==null?0:RT(c.z*10)]:0,l?[l.x,l.z,l.x0,l.z0,l.y0,l.t].map(v=>RT(v*100)):0,b&&b.ex!=null?[b.ox,b.oy,b.oz,b.ex,b.ey,b.ez].map(v=>RT(v*10)):0,RT((p.dx||0)*100),RT((p.dz||0)*100),p.crowns]});
@@ -73,8 +96,8 @@ function hostSend(force){const now=performance.now();if(!force&&now-net.sent<32)
   if(G.winner!=null){hs.w=G.winner;hs.g=[G.reigns.length,...[G.reigns.reduce((a,b)=>a+b,0)/G.reigns.length,Math.max(...G.reigns)].map(RT)]}
   while(JSON.stringify(hs).length>9000&&(hs.F.length||hs.S.length)){if(hs.F.length>8)hs.F=hs.F.slice(-Math.floor(hs.F.length*.7));else if(hs.S.length)hs.S=hs.S.slice(Math.ceil(hs.S.length*.25));else hs.F=[]}
   room.presence({hs}).catch(()=>{})}
-// a hidden tab gets no animation frames, so a worker's clock keeps the host's match running
-try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'])));let lt=0;w.onmessage=()=>{const n=performance.now();if(document.hidden&&run&&net&&net.role==='host'){advance(Math.min(.1,(n-lt)/1000));last=n}lt=n}}catch(e){}
+// A hidden tab or covered window gets no animation frames; a worker's clock then keeps the match running.
+try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'])));w.onmessage=()=>{const n=performance.now();if(run&&net&&n-last>90){let d=Math.min(.5,(n-Math.max(last,ticked))/1000);ticked=n;undrawn=true;for(;d>0&&run;d-=.1)advance(Math.min(.1,d));undrawn=false}}}catch(e){}
 // ---- joined player ----
 const hostState=()=>{const h=people().find(p=>p.peer===net.host);return h&&h.presence.hs&&Array.isArray(h.presence.hs.P)?h.presence.hs:null};
 function waitSeat(){if(!net||net.role!=='join'||run)return;const h=hostState(),m=mine();if(!h&&performance.now()-net.at<8000)return setTimeout(waitSeat,150);if(!h||h.w!=null)return netStop('That match has ended');
