@@ -55,7 +55,7 @@ const Screens = (() => {
   }
   const wire = (id, event) => $id(id).addEventListener('click', () => Bus.emit(event));
   wire('ghero', 'ui:hero'); wire('gboss', 'ui:boss'); wire('gnet', 'ui:party'); wire('again', 'ui:again'); wire('home', 'ui:home'); wire('leave', 'ui:leave'); wire('quit', 'ui:quit');
-  $id('cards').addEventListener('change', () => Bus.emit('ui:pick'));
+  for (const id of ['cards', 'forms']) $id(id).addEventListener('change', () => Bus.emit('ui:pick'));
   addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey && !$id('menu').hidden && !$id('res').hidden && !$id('again').disabled && !(e.target.tagName === 'INPUT' && e.target.type !== 'radio')) Bus.emit('ui:again'); });
   return { heading, mode, results, again, gains, party, profile };
 })();

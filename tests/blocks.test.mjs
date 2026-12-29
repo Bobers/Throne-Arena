@@ -6,9 +6,14 @@ const person = (id, want, ready = true, host = false) => ({ id, want, ready, hos
 
 test('party: host keeps their hero, a clash moves the guest, ready players come first', () => {
   const { seating } = load('party');
-  same(seating([person('g', 0), person('h', 0, false, true)]), ['h', 'g', null, null]);
-  same(seating([person('late', 2, false), person('early', 2), person('h', 0, false, true)]), ['h', 'late', 'early', null]);
+  same(seating([person('g', 0), person('h', 0, false, true)]), [{ id: 'h', hero: 0 }, { id: 'g', hero: 1 }, null, null]);
+  same(seating([person('late', 6, false), person('early', 6), person('h', 0, false, true)]), [{ id: 'h', hero: 0 }, { id: 'early', hero: 6 }, { id: 'late', hero: 1 }, null]);
   assert.equal(seating(['a', 'b', 'c', 'd', 'e'].map(id => person(id, 3))).filter(Boolean).length, 4);
+});
+test('party: bots keep their hero in a rematch unless a player takes it', () => {
+  const { heroes } = load('party'), before = [{ id: 'h', hero: 0 }, { id: null, hero: 4 }, { id: null, hero: 5 }, { id: 'gone', hero: 6 }];
+  same(heroes([{ id: 'h', hero: 4 }, null, null, null], before), [4, null, 5, null]);
+  same(heroes([{ id: 'h', hero: 2 }, null, null, null], null), [2, null, null, null]);
 });
 test('party: last place opens the rematch, also after changing hero', () => {
   const { opener } = load('party');

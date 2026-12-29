@@ -1,6 +1,6 @@
 # Throne arena
 
-Three small heroes with rocket launchers against one giant boss. When the boss falls, the heroes fight each other for the throne, and the winner becomes the next boss. First to 90 seconds of rule wins.
+Three small heroes against one giant boss. Seven heroes with different weapons, three bosses with different core mechanics. When the boss falls, the heroes fight each other for the throne, and the winner becomes the next boss. First to 90 seconds of rule wins.
 
 A static site with no build step, plus one small function that helps browsers find each other.
 
@@ -10,8 +10,11 @@ The code is split into blocks. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 | Path | What it holds |
 | --- | --- |
-| `public/js/sim.js` | Rules, physics, bots. No drawing. Tuning numbers are in `T`, `BOSS` and `HERO` |
+| `public/js/sim/engine.js` | Rules, physics, bots. No drawing. Match rules are in `T` |
+| `public/js/sim/heroes.js` | Heroes: numbers and what each weapon does |
+| `public/js/sim/bosses.js` | Bosses: numbers and moves |
 | `public/js/game.js` | 3D scene, effects, sound, input, HUD |
+| `public/js/arsenal.js` | Draws tracers, beams, husks and what sets the bosses apart |
 | `public/js/net.js` | Online play: the host runs the match, the others predict their own movement |
 | `public/js/blocks/` | Small independent blocks: `bus`, `cosmetics`, `party`, `progress`, `screens` |
 | `public/js/main.js` | Connects the blocks. The only file that knows all of them |
@@ -23,7 +26,7 @@ The code is split into blocks. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
     npm run dev        # play at http://localhost:3000
     npm test           # rule, block and handshake tests
-    npm run balance    # 60 bot matches: wins per hero, reign length
+    npm run balance    # 60 bot matches: wins per hero, reign per boss
 
 ## Working on it
 
