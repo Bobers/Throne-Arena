@@ -23,14 +23,16 @@ const inPil=(x,z,m=0)=>PIL.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+m);
 let G=null;
 const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),yawTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z),alive=p=>!p.dead&&!p.out,
   foes=p=>G.P.filter(q=>q!==p&&alive(q)&&(G.phase==='throne'||q.boss!==p.boss)),C0={x:0,z:0};
+// What one player did this match. The host sends the values in this order.
+const STATS=['score','crowns','dealt','kills','slain','swats','best'],statOf=p=>STATS.map(k=>Math.round(p[k]));
 let quiet=false;const fx=(k,o)=>{if(!quiet)G.fx.push({k,...o})};
 // distance from a point to a body's surface
 function gap(q,x,y,z){const r=q.boss?BOSS.r:.55,h=q.boss?BOSS.h:1.9,cy=Math.min(q.y+h-r,Math.max(q.y+r,y));return Math.max(0,Math.hypot(x-q.x,y-cy,z-q.z)-r)}
 function newGame(boss,me){G={t:0,phase:'fight',grace:0,shots:[],rings:[],domes:[],fx:[],reigns:[],start:0,fallT:0,winner:null,msg:'',msgT:0,
-    P:HERO.map((h,i)=>({i,human:i===me,score:0,claim:0,crowns:0,dealt:0,boss:false,out:true,x:0,y:0,z:0}))};
+    P:HERO.map((h,i)=>({i,human:i===me,score:0,claim:0,crowns:0,dealt:0,kills:0,slain:0,swats:0,best:0,held:0,boss:false,out:true,x:0,y:0,z:0}))};
   crown(G.P[boss]);return G}
 function spawn(p){const a=Math.random()*6.283;p.x=Math.sin(a)*78;p.z=Math.cos(a)*78;p.y=H(p.x,p.z);p.vx=p.vy=p.vz=0;p.yaw=a+Math.PI;p.pitch=0;p.dead=0;p.out=false;p.hp=p.max;p.inv=1}
-function crown(b){G.phase='fight';G.grace=T.grace;G.start=G.t;G.shots=[];G.rings=[];G.domes=[];b.crowns++;
+function crown(b){G.phase='fight';G.grace=T.grace;G.start=G.t;G.shots=[];G.rings=[];G.domes=[];b.crowns++;b.held=0;
   for(const p of G.P){const was=p.boss||p.out||p.dead;p.boss=p===b;p.max=p.hp=p.boss?BOSS.hp:HERO[p.i].hp;
     Object.assign(p,{claim:0,cast:null,leap:null,beam:null,rage:false,dashT:0,inv:0,flash:0,calm:9,cd:{fire:0,skill:p.boss?3:0,dash:0,jump:0},ai:{t:0,s:p.i%2?1:-1,react:.3,slip:.5}});
     if(p.boss){p.x=p.z=0;p.y=T.top;p.vx=p.vy=p.vz=0;p.yaw=p.yaw||0;p.pitch=0;p.out=false;p.dead=0}
@@ -43,16 +45,16 @@ function fall(b){G.phase='throne';G.fallT=G.t;G.reigns.push(G.t-G.start);b.out=t
 function hurt(t,d,from){if(!alive(t)||t.inv>0||G.grace>0)return false;
   if(!t.boss&&G.domes.some(o=>Math.hypot(t.x-o.x,t.y-o.y,t.z-o.z)<o.R&&(G.phase==='fight'||o.o===t.i)))d*=.3;
   if(!t.boss&&!from.boss)d*=.8*HERO[from.i].duel*(1+(G.t-G.fallT)/18);
-  t.hp-=d;t.flash=.1;t.calm=0;t.claim=Math.max(0,t.claim-.3);from.dealt+=d;fx('hit',{o:from.i,q:t.i,d});
+  from.dealt+=Math.min(d,t.hp);t.hp-=d;t.flash=.1;t.calm=0;t.claim=Math.max(0,t.claim-.3);fx('hit',{o:from.i,q:t.i,d});
   if(t.boss&&!t.rage&&t.hp<t.max*BOSS.rage){roar(t);return true}
-  if(t.hp<=0){t.hp=0;if(t.boss)fall(t);else{t.dead=T.respawn;t.claim=0;if(from.boss){from.hp=Math.min(from.max,from.hp+from.max*BOSS.feed);fx('feed',{x:t.x,y:t.y,z:t.z,i:t.i})}fx('die',{x:t.x,y:t.y,z:t.z,i:t.i})}}return true}
+  if(t.hp<=0){t.hp=0;if(t.boss){from.slain++;fall(t)}else{from.kills++;t.dead=T.respawn;t.claim=0;if(from.boss){from.hp=Math.min(from.max,from.hp+from.max*BOSS.feed);fx('feed',{x:t.x,y:t.y,z:t.z,i:t.i})}fx('die',{x:t.x,y:t.y,z:t.z,i:t.i})}}return true}
 // Second wind: once per reign the boss cannot be killed past the rage line; it clears the air and speeds up.
 function roar(b){b.rage=true;b.hp=Math.max(b.hp,b.max*(BOSS.rage-.05));b.inv=1.3;b.cast=b.beam=null;for(const k in b.cd)b.cd[k]=0;for(const s of G.shots)s.gone=1;
   for(const q of foes(b))if(flat(b,q)<45)push(q,b.x,b.y-2,b.z,24);fx('roar',{x:b.x,y:b.y,z:b.z});G.msg='The boss is enraged';G.msgT=2}
 // Smash bats rockets back at whoever fired them.
 function swat(p,c){let n=0;for(const s of G.shots){const o=G.P[s.o];if(s.gone||o.boss||Math.hypot(s.x-c.x,s.z-c.z)>c.R+5||s.y>p.y+18)continue;
     const dx=o.x-s.x,dy=o.y+.3-s.y,dz=o.z-s.z,l=Math.hypot(dx,dy,dz)||1,v=62;Object.assign(s,{o:p.i,v,vx:dx/l*v,vy:dy/l*v,vz:dz/l*v,g:0,home:0,heal:0,life:3,back:1});n++}
-  if(n)fx('swat',{x:c.x,y:p.y+6,z:c.z})}
+  p.swats+=n;if(n)fx('swat',{x:c.x,y:p.y+6,z:c.z})}
 function push(q,x,y,z,v){const dx=q.x-x,dy=q.y+1-y,dz=q.z-z,l=Math.hypot(dx,dy,dz)||1;q.vx+=dx/l*v;q.vz+=dz/l*v;q.vy=Math.max(q.vy,0)+Math.max(dy/l*v,v*.3);q.air=true}
 function blast(s){const o=G.P[s.o];fx('boom',{x:s.x,y:s.y,z:s.z,R:s.R,i:s.o,big:s.big||s.rock,heal:s.heal});
   for(const q of G.P){if(!alive(q))continue;const d=gap(q,s.x,s.y,s.z);if(d>s.R)continue;const k=1-.6*d/s.R,foe=foes(o).includes(q);
@@ -127,7 +129,7 @@ function step(dt,inputs){
         if(c.k==='dash')p.leap={x:c.x,z:c.z,x0:p.x,z0:p.z,y0:p.y,t:0};
         if(c.k==='jump')p.beam={t:0,k:0,x:p.x+Math.sin(p.yaw)*14,y:p.y,z:p.z+Math.cos(p.yaw)*14}}}
       if(p.beam)beam(p,I,dt);
-      if(G.phase==='fight'&&G.grace<=0){p.score+=dt;if(p.score>=T.win){p.score=T.win;G.reigns.push(G.t-G.start);G.winner=p.i;return}}
+      if(G.phase==='fight'&&G.grace<=0){p.score+=dt;p.held+=dt;p.best=Math.max(p.best,p.held);if(p.score>=T.win){p.score=T.win;G.reigns.push(G.t-G.start);G.winner=p.i;return}}
     }}
   for(const r of G.rings){const o=G.P[r.o];r.r+=BOSS.skill.v*dt;for(const q of foes(o))if(!r.hit.includes(q.i)&&Math.abs(flat(q,r)-r.r)<1.2&&q.y-H(q.x,q.z)<.8){r.hit.push(q.i);if(hurt(q,BOSS.skill.dmg,o)&&alive(q))push(q,r.x,q.y-6,r.z,17)}}
   G.rings=G.rings.filter(r=>r.r<(r.m||BOSS.skill.R));

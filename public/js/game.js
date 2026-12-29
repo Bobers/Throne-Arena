@@ -64,6 +64,9 @@ function makeBoss(){const g=new THREE.Group(),b=M('#4a3780'),d=M('#33235e'),e=M(
  const l=arm(-1),r=arm(1),h=limb(t,0,7.6,.7);add(new THREE.DodecahedronGeometry(1.65),e,0,.9,0,h);add(Box(2.1,.8,1.3),d,0,.1,.7,h);for(const s of[-1,1]){const o=add(new THREE.OctahedronGeometry(.3),eye,s*.62,1.05,1.42,h,0);o.scale.set(1.5,.8,1);const n=add(Cyl(.12,.5,2.6,6),w,s*1.9,1.7,0,h);n.rotation.z=-s*1.1;const m=add(Cyl(0,.3,2,6),w,s*3.1,3,0,h);m.rotation.z=-s*.15}
  add(Cyl(1.3,1.15,.6,8),y,0,2.3,0,h);for(let i=0;i<8;i++)add(Cyl(0,.32,1,4),y,Math.sin(i*.785)*1.15,3,Math.cos(i*.785)*1.15,h);
  g.userData={L,R,t,l,r,h,own,cape,eye};sc.add(g);return g}
+// looks[seat] = [trail, armour] from the cosmetics block; myLook is this player's own
+let myLook=[0,0];const looks=[0,1,2,3].map(()=>[0,0]),setLook=(i,v)=>{looks[i]=Cosmetics.clean(v)};
+let worn=0;const ARMOUR=['#4a3780','#33235e','#5f49a0'].map(c=>M(c)),wear=n=>{if(n!==worn){worn=n;ARMOUR.forEach((m,k)=>m.color.set(Cosmetics.armours[n].colors[k]))}};
 const HM=HERO.map((h,i)=>makeHero(i)),BM=makeBoss(),CM=makeBoss();CM.visible=BM.visible=false;let corpse=null;
 // projectiles, puffs, rings, domes
 const RK=[...Array(60)].map(()=>{const g=new THREE.Group();const b=add(Cyl(.13,.13,.7,7),M('#efe6f5'),0,0,0,g);b.rotation.x=Math.PI/2;const n=add(Cyl(0,.15,.32,7),new THREE.MeshBasicMaterial({color:'#fff'}),0,0,.5,g,0);n.rotation.x=Math.PI/2;const f=add(new THREE.OctahedronGeometry(.22),new THREE.MeshBasicMaterial({color:'#ffc36b'}),0,0,-.55,g,0);f.scale.z=2.4;g.userData={n};g.visible=false;sc.add(g);return g});
@@ -124,7 +127,7 @@ function effects(){for(const f of G.fx){const p=G.P[me],near=f.x==null?0:1/(1+Ma
   G.fx=[]}
 function pose(g,p,t,dt){const u=g.userData,sp=Math.hypot(p.vx,p.vz),w=t*(p.boss?4.6:13),k=Math.min(1,sp/8);
   if(!p.boss){g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;const s=p.air?.7:Math.sin(w)*k*.9;u.L.rotation.x=s;u.R.rotation.x=p.air?-.5:-s;u.a.rotation.x=-p.pitch;return}
-  g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;const c=p.cast,q=c?Math.min(1,c.t/c.wind):0,s=Math.sin(w)*k;let l=s*.6,r=-s*.6,lz=-.15,rz=.15,tx=.06,F=-.35;
+  wear((G?looks[p.i]:myLook)[1]);g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;const c=p.cast,q=c?Math.min(1,c.t/c.wind):0,s=Math.sin(w)*k;let l=s*.6,r=-s*.6,lz=-.15,rz=.15,tx=.06,F=-.35;
   if(c&&c.k==='fire'){r=-2.9*q;l=.3;tx=-.25*q}if(c&&c.k==='skill'){l=r=-3*q;tx=-.2*q}if(c&&c.k==='dash'){l=r=1*q;tx=.5*q}if(c&&c.k==='jump'){l=r=.9*q;tx=-.3*q}if(p.beam){l=r=1.1;tx=.2}
   if(p.leap){l=r=-2.8;tx=.2}else if(!c&&p.slamT>0){r=l=-.5;tx=.5;F=-.1}
   if(c||p.leap||p.beam)p.slamT=.3;else p.slamT=Math.max(0,(p.slamT||0)-dt);
@@ -140,7 +143,7 @@ function render(dt,t){const w=innerWidth,h=innerHeight,cs=cv.clientWidth,ch=cv.c
   const b=G.P.find(q=>q.boss&&alive(q));BM.visible=!!b;if(b)pose(BM,b,t,dt);
   if(corpse){corpse.t+=dt;const k=Math.min(1,corpse.t/1.3);CM.visible=true;CM.userData.own.color.set(HERO[corpse.i].c).convertSRGBToLinear();CM.userData.eye.color.set('#241a3d');CM.position.set(corpse.x,corpse.y-Math.max(0,corpse.t-4)*2.5,corpse.z);CM.rotation.set(0,corpse.yaw,0);CM.rotateX(-k*k*1.5);if(k===1&&!corpse.d){corpse.d=1;snd(corpse.x,corpse.z,1.2,1.4,400,50);shake+=1.5;for(let i=0;i<40;i++)puff(corpse.x-Math.sin(corpse.yaw)*i*.35+rs()*4,corpse.y+.5,corpse.z-Math.cos(corpse.yaw)*i*.35+rs()*4,rs()*8,5+Math.random()*5,rs()*8,.9,.9,'#cbbcd9',-16)}if(corpse.t>7||G.grace>0){corpse=null;CM.visible=false}}
   let ri=0;for(const s of G.shots){if(ri>=60)break;const g=RK[ri++];g.visible=true;g.position.set(s.x,s.y,s.z);g.lookAt(s.x+s.vx,s.y+s.vy,s.z+s.vz);g.scale.setScalar(s.big?3.4:s.o===1?.8:s.o===3?1.7:s.back?2:1.35);g.userData.n.material.color.set(HERO[s.o].c).convertSRGBToLinear();
-    if(!still())puff(s.x,s.y,s.z,rs()*.6,rs()*.6,rs()*.6,s.big?.6:s.o===1?.13:.24,.45,Math.random()<.3?'#ffb35c':'#efe6f5')}
+    if(!still())puff(s.x,s.y,s.z,rs()*.6,rs()*.6,rs()*.6,s.big?.6:s.o===1?.13:.24,.45,(c=>c[Math.random()*c.length|0])(Cosmetics.trails[looks[s.o][0]].colors))}
   for(;ri<60;ri++)RK[ri].visible=false;const bz=b&&b.beam&&b.beam.ex!=null?b.beam:null;LZ.forEach((m,i)=>{m.visible=!!bz;if(!bz)return;const l=Math.hypot(bz.ex-bz.ox,bz.ey-bz.oy,bz.ez-bz.oz),w=1+Math.sin(t*60+i)*.15;m.position.set((bz.ex+bz.ox)/2,(bz.ey+bz.oy)/2,(bz.ez+bz.oz)/2);m.lookAt(bz.ex,bz.ey,bz.ez);m.scale.set(w,w,l)});
   if(b&&b.rage&&!still()&&Math.random()<.7)puff(b.x+rs()*4,b.y+4+Math.random()*9,b.z+rs()*4,0,5,0,.35,.7,Math.random()<.5?'#ff5a36':'#ffcf3f');
   DM.forEach((m,i)=>{const o=G.domes[i];m.visible=!!o;if(o){m.position.set(o.x,o.y,o.z);m.scale.setScalar(o.R*Math.min(1,(4-o.t)*6+.1))}});
@@ -163,16 +166,21 @@ function hud(p,b,dt,w,h){sd.forEach((d,i)=>{const q=G.P[i];d.firstChild.textCont
   $('#boss').hidden=!b;if(b){$('#boss b').style.width=b.hp/b.max*100+'%';$('#boss').className=b.rage?'rage':''}
   $('#hp span').textContent=Math.ceil(p.hp);$('#hp b').style.width=p.hp/p.max*100+'%';
   hitT-=dt;hurtT=Math.max(0,hurtT-dt*1.8);$('#cross').className=hitT>0?'hit':'';$('#hurt').style.opacity=hurtT*.8;
-  const c=G.P.find(q=>q.claim>.3);$('#msg').textContent=net&&net.note?net.note:paused?(coarse?'Paused. Tap to resume':net?'Click to keep playing':'Paused. Click to resume'):p.dead?`Back in ${Math.ceil(p.dead)}`:G.msgT>0?HERO.reduce((m,h,i)=>m.startsWith(h.n+' ')?who(i)+m.slice(h.n.length):m,G.msg):G.phase==='throne'&&c?`${c.i===me?'You are':who(c.i)+' is'} taking the throne`:p.out?'You have fallen':'';
+  const c=G.P.find(q=>q.claim>.3);$('#msg').textContent=net&&net.note?net.note:paused?(coarse?'Paused. Tap to resume':net?'Click to keep playing':'Paused. Click to resume'):p.dead?`Back in ${Math.ceil(p.dead)}`:G.msgT>0?HERO.reduce((m,h,i)=>m.startsWith(h.n+' ')?who(i)+m.slice(h.n.length):m,G.msg):G.phase==='throne'&&c?`${c.i===me?'You are':who(c.i)+' is'} taking the throne`:p.out?'You have fallen':!locked&&!coarse?'Click to aim':'';$('#quit').hidden=!paused;
   const n=p.boss?['fire','skill','dash','jump'].map(k=>BOSS[k].n):['Fire',HERO[me].sk,'Dash','Jump'],m=p.boss?['fire','skill','dash','jump'].map(k=>BOSS[k].cd+BOSS[k].wind):[HERO[me].cd,HERO[me].scd,T.dashCd,1],ky=['Left click','Right click','Shift','Space'];
   btn.forEach((e,i)=>{const s=n[i]+'<br><small>'+ky[i]+'</small>';if(e._s!==s)e.lastChild.innerHTML=e._s=s;e.firstChild.style.width=Math.min(1,p.cd[e.dataset.a]/m[i])*100+'%'});
   tags.forEach((e,i)=>{const q=G.P[i];let s=false;if(i===4){const th=G.phase==='throne';s=th||b&&b!==p;th?v.set(0,T.top+11,0):b&&v.set(b.x,b.y+19,b.z)}else if(q&&i!==me&&alive(q)&&!q.boss){s=true;v.set(q.x,q.y+2.7,q.z)}
     if(s){v.project(cam);if(i===4){if(v.z>1){v.x=v.x>0?-1:1;v.y=0}if(b&&v.z<1&&Math.abs(v.x)<.95)s=false;v.x=Math.max(-.9,Math.min(.9,v.x));v.y=Math.max(-.5,Math.min(.62,v.y))}else s=v.z<1&&Math.abs(v.x)<1&&Math.abs(v.y)<1}e.hidden=!s;if(!s)return;e.style.transform=`translate(${(v.x+1)*w/2}px,${(1-v.y)*h/2-26}px)`;const tx=i===4?(G.phase==='throne'?'Throne':'Boss'):who(i);if(e._t!==tx)e.firstChild.textContent=e._t=tx;e.lastChild.hidden=i===4;if(q)e.querySelector('b').style.width=q.hp/q.max*100+'%'})}
-function end(){run=false;clear();if(document.pointerLockElement)document.exitPointerLock();const w=G.P[G.winner],r=G.reigns;$('#mt').textContent=G.winner===me?'You win':who(G.winner)+' wins';
-  $('#mp').textContent=`${Math.floor(G.t/60)} min ${Math.round(G.t%60)} s, ${r.length} reigns, ${Math.round(r.reduce((a,b)=>a+b,0)/r.length)} seconds each on average, longest ${Math.round(Math.max(...r))}. ${who(G.winner)} took the throne ${w.crowns} time${w.crowns>1?'s':''}.`;$('#hud').hidden=true;$('#menu').hidden=false;netEnd()}
-function begin(boss){net=null;audio();me=+$('input[name=p1]:checked').value;newGame(boss?me:(me+1+Math.floor(Math.random()*3))%4,me);show(boss)}
-function show(boss){yaw=yawTo(G.P[me],C0);if(boss)yaw=0;pitch=boss?-.25:.05;cy=G.P[me].y;corpse=null;CM.visible=false;clear();shake=0;paused=false;run=true;$('#menu').hidden=true;$('#hud').hidden=false;document.activeElement.blur();if(!coarse)lock()}
-$('#ghero').onclick=()=>begin(false);$('#gboss').onclick=()=>begin(true);
+// Everything the rest of the page may know about a finished match. Shape: docs/BLOCKS.md, "game".
+function matchResult(){const from=net&&net.base&&net.base[me],mine=Object.fromEntries(STATS.map((k,n)=>{const v=statOf(G.P[me])[n],b=from?from[n]:0;return[k,k==='best'?(v>b?v:0):Math.max(0,v-b)]})),r=G.reigns;
+  return{winner:G.winner,seconds:G.t,reigns:net&&net.sum?{count:net.sum[0],longest:net.sum[2]}:{count:r.length,longest:Math.round(Math.max(...r))},seats:net?[...net.seats]:null,
+    mine:{...mine,hero:me,won:G.winner===me},players:G.P.map((p,i)=>({name:net?who(i):i===me?'You':HERO[i].n,you:i===me,...Object.fromEntries(STATS.map((k,n)=>[k,statOf(p)[n]]))}))}}
+function closeMatch(){run=false;clear();if(document.pointerLockElement)document.exitPointerLock();$('#hud').hidden=true;$('#menu').hidden=false}
+function end(){const r=matchResult();closeMatch();netEnd();Bus.emit('match:end',r)}
+function leaveMatch(why){closeMatch();netAbandon();Bus.emit('match:stop',{why})}
+// solo match: hero 0..3, and the seat that opens as the boss (null = a random bot)
+function begin(hero,boss){net=null;audio();me=hero;looks.forEach((l,i)=>setLook(i,i===me?myLook:null));newGame(boss==null?(me+1+Math.floor(Math.random()*3))%4:boss,me);show(G.P[me].boss)}
+function show(boss){yaw=yawTo(G.P[me],C0);if(boss)yaw=0;pitch=boss?-.25:.05;cy=G.P[me].y;corpse=null;CM.visible=false;clear();shake=0;paused=false;run=true;$('#menu').hidden=true;$('#hud').hidden=false;document.activeElement.blur();if(!coarse)lock();Bus.emit('match:start')}
 let last=0,ticked=0,undrawn=false,acc=0,wasB=null;
 function facing(gone){const p=G.P[me];if(gone&&alive(p)&&!p.boss){yaw=yawTo(p,C0);pitch=.05}if(p.boss!==wasB){wasB=p.boss;pitch=wasB?-.2:.05}}
 const idle=()=>({mx:0,mz:0,yaw,pitch,aim:{x:0,y:0,z:0}});
