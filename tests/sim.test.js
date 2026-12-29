@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), load = require('./load-sim');
-const arena = () => { const S = load(), G = S.newGame(0, -1); G.grace = 0; return { S, G, boss: G.P[0], hero: G.P[1] }; };
+const arena = (form = 0) => { const S = load(), G = S.newGame(0, -1, { heroes: [0, 1, 2, 3], bosses: [form, 0, 0, 0] }); G.grace = 0; return { S, G, boss: G.P[0], hero: G.P[1] }; };
 
 test('a hit across the rage line cannot kill the boss, and rage happens once per reign', () => {
   const { S, G, boss, hero } = arena();
@@ -12,7 +12,7 @@ test('killing a hero heals the boss', () => {
   const { S, boss, hero } = arena();
   hero.inv = 0; boss.hp = 700; S.hurt(hero, 999, boss);
   assert.ok(hero.dead > 0);
-  assert.equal(boss.hp, 700 + boss.max * S.BOSS.feed);
+  assert.equal(boss.hp, 700 + boss.max * S.BOSSES[0].feed);
 });
 test('standing alone at the throne makes that hero the boss', () => {
   const { S, G, boss, hero } = arena();
@@ -28,4 +28,41 @@ test('bot matches always finish and the boss changes hands', () => {
   const r = require('./balance')(12);
   assert.equal(r.stuck, 0);
   assert.ok(r.bossChangesPerMatch >= 1, JSON.stringify(r));
+});
+
+const input = (p, o = {}) => ({ mx: 0, mz: 0, yaw: p.yaw, pitch: 0, aim: { x: 0, y: 11, z: 0 }, ...o });
+// one hero with a clear view of the boss, everybody else far away and idle
+function duel(hero, form, seconds, press) {
+  const S = load(), G = S.newGame(0, -1, { heroes: [hero === 0 ? 1 : 0, hero, hero === 2 ? 3 : 2, hero === 6 ? 5 : 6].map((k, i, a) => a.indexOf(k) === i ? k : null), bosses: [form] }), b = G.P[0], p = G.P[1]; G.grace = 0;
+  const log = []; let hp = b.hp;
+  for (let i = 0; i < seconds * 60; i++) {
+    G.P.forEach((q, k) => { if (k) { q.inv = 0; q.x = k === 1 ? 0 : 60; q.z = k === 1 ? 24.5 : -30 - k; q.y = S.H(q.x, q.z); q.vx = q.vy = q.vz = 0; } }); b.x = b.z = 0; b.yaw = Math.PI; p.yaw = Math.PI;
+    S.step(1 / 60, G.P.map((q, k) => input(q, k === 1 ? press(i / 60) : { yaw: Math.PI }))); log.push(hp - b.hp); hp = b.hp;
+  }
+  return { S, G, b, p, log };
+}
+test('gunner fires faster the longer the trigger is held', () => {
+  const { log } = duel(4, 0, 4, () => ({ fire: true })), shots = (a, b) => log.slice(a * 60, b * 60).filter(d => d > 0).length;
+  assert.ok(shots(2, 3) > shots(0, 1) * 1.4, `${shots(0, 1)} then ${shots(2, 3)}`);
+});
+test('railgun charges first and then lands one big hit', () => {
+  const { S, log } = duel(5, 0, 1, () => ({ fire: true })), first = log.findIndex(d => d > 0);
+  assert.ok(first >= 29 && first <= 32, String(first)); assert.equal(Math.round(log[first]), S.HERO[5].dmg);
+});
+test('channeler hurts more with every tick and starts over after letting go', () => {
+  const { log } = duel(6, 0, 5, t => ({ fire: t < 3 || t > 4 })), ticks = log.filter(d => d > 0), after = log.slice(241).filter(d => d > 0);
+  assert.ok(ticks[15] > ticks[0] * 2.5); assert.ok(after[0] < ticks[15] / 2);
+});
+test('the warden soaks hits from the front and stores them, but not from behind', () => {
+  const { S, boss, hero } = arena(1); boss.yaw = 0; const full = boss.hp;
+  S.hurt(boss, 100, hero, { x: 0, y: 5, z: -20 }); assert.equal(full - boss.hp, 100); assert.equal(boss.charge, 0);
+  S.hurt(boss, 100, hero, { x: 0, y: 5, z: 20 }); assert.ok(full - boss.hp < 150); assert.ok(boss.charge > 0);
+});
+test('who the broodmother kills rises as husks, and husks die with her', () => {
+  const { S, G, boss, hero } = arena(2); hero.inv = 0; S.hurt(hero, 999, boss);
+  assert.equal(G.husks.length, S.BOSSES[2].rise);
+  boss.rage = true; boss.inv = 0; S.hurt(boss, 99999, G.P[2]); assert.equal(G.phase, 'throne'); assert.equal(G.husks.length, 0);
+});
+test('every match has four different heroes', () => {
+  const S = load(); for (let i = 0; i < 200; i++) assert.equal(new Set(S.newGame(0, -1, { heroes: [i % 7] }).P.map(p => p.k)).size, 4);
 });

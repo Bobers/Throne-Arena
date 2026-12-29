@@ -1,8 +1,8 @@
-// The simulation is a plain browser script; run it in its own context and hand back what tests need.
+// The simulation is plain browser scripts; run them in their own context and hand back what tests need.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 module.exports = () => {
-  const code = fs.readFileSync(path.join(__dirname, '../public/js/sim.js'), 'utf8');
+  const code = ['engine', 'heroes', 'bosses'].map(f => fs.readFileSync(path.join(__dirname, `../public/js/sim/${f}.js`), 'utf8')).join('\n');
   const ctx = vm.createContext({ Math, console });
-  vm.runInContext(code + '\n;globalThis.S={T,BOSS,HERO,newGame,step,hurt,crown,H,get G(){return G}};', ctx);
+  vm.runInContext(code + '\n;globalThis.S={T,BOSS,BOSSES,HERO,newGame,setHero,step,hurt,crown,hatch,H,get G(){return G}};', ctx);
   return ctx.S;
 };

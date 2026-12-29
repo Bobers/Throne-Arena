@@ -1,14 +1,21 @@
 // Block: party. Needs nothing. Who sits where, who opens the next match, who has won how many. No network, no drawing.
 const Party = (() => {
-  // people: [{id, want, ready, host}], want = hero 0..3. Returns four ids or nulls (null = bot).
-  // The host picks first, then ready players, then the rest, each in the order given. A taken hero moves you to the first free seat.
+  const SEATS = 4;
+  // people: [{id, want, ready, host}], want = hero number. Returns four entries: {id, hero}, or null for a bot.
+  // The host picks first, then ready players, then the rest, each in the order given. If a hero is taken you get the first free one.
   function seating(people) {
-    const seats = [null, null, null, null], rank = p => p.host ? 0 : p.ready ? 1 : 2;
-    [...people].sort((a, b) => rank(a) - rank(b)).forEach(p => {
-      const i = seats[p.want] === null ? p.want : seats.indexOf(null);
-      if (i >= 0) seats[i] = p.id;
+    const rank = p => p.host ? 0 : p.ready ? 1 : 2, used = [];
+    const seats = [...people].sort((a, b) => rank(a) - rank(b)).slice(0, SEATS).map(p => {
+      let hero = p.want; if (used.includes(hero)) for (hero = 0; used.includes(hero);) hero++;
+      used.push(hero); return { id: p.id, hero };
     });
+    while (seats.length < SEATS) seats.push(null);
     return seats;
+  }
+  // Heroes for the next match, one per seat. Bots keep the hero they had, unless a player wants it. Null = any free hero.
+  function heroes(seats, before) {
+    const taken = seats.filter(Boolean).map(s => s.hero);
+    return seats.map((s, i) => s ? s.hero : before && before[i] && before[i].id == null && !taken.includes(before[i].hero) ? before[i].hero : null);
   }
   // The player who came last opens the rematch as the boss, wherever they sit now. Null means "no preference".
   function opener(scores, before, now) {
@@ -28,5 +35,5 @@ const Party = (() => {
     const timer = setInterval(() => { left--; if (left > 0) return tick(left); clearInterval(timer); done(); }, 1000);
     return () => clearInterval(timer);
   }
-  return { seating, opener, series, countdown };
+  return { seating, heroes, opener, series, countdown };
 })();

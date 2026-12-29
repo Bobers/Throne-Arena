@@ -36,12 +36,12 @@ button,select{font:700 17px "Alegreya Sans",system-ui,sans-serif;min-height:44px
 #menu>div{width:min(720px,100%);display:grid;gap:14px}
 #menu h1{font-size:clamp(36px,6vw,52px)}
 #menu p{margin:0;max-width:62ch}
-#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-#cards label{border-radius:10px;padding:10px 14px 12px;background:#e4dcec;color:#1c1331;cursor:pointer;line-height:1.25;font-size:15px;position:relative}
-#cards strong{font-size:20px;display:block}
-#cards input{position:absolute;opacity:0}
-#cards label:has(:checked){background:var(--c);color:#fff}
-#cards label:has(:focus-visible){outline:3px solid #fff;outline-offset:2px}
+#menu .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.cards label{border-radius:10px;padding:10px 14px 12px;background:#e4dcec;color:#1c1331;cursor:pointer;line-height:1.25;font-size:15px;position:relative}
+.cards strong{font-size:20px;display:block}
+.cards input{position:absolute;opacity:0}
+.cards label:has(:checked){background:var(--c);color:#fff}
+.cards label:has(:focus-visible){outline:3px solid #fff;outline-offset:2px}
 #opts{display:flex;gap:10px;flex-wrap:wrap}
 #opts button{flex:1 1 200px;font-size:19px}
 #ghero{background:var(--hot);color:#1c1331}#gboss{background:#fff;color:#1c1331}
@@ -73,3 +73,7 @@ button,select{font:700 17px "Alegreya Sans",system-ui,sans-serif;min-height:44px
 .swatch{height:18px;border-radius:4px}
 #records{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}#records dt{font-size:14px;color:var(--soft)}#records dd{margin:0;font-weight:800;font-size:20px}
 @media(max-width:560px){#seats{grid-template-columns:repeat(2,minmax(0,1fr))}#res th,#res td{padding:7px 4px;font-size:15px}}
+#menu .pick{font-size:24px;margin:4px 0 -6px}
+#forms{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#bar button u.heat{background:#ff5a3699}
+#opts{position:sticky;bottom:-24px;z-index:1;padding:12px 0 16px;background:linear-gradient(#2b1f4500,#2b1f45 30%)}

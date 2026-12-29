@@ -8,7 +8,10 @@ So a change stays in one file:
 
 | To change | Edit |
 | --- | --- |
-| Damage, speed, bots | `sim.js` |
+| A hero's numbers or weapon | `sim/heroes.js` |
+| A boss's numbers, moves or bot | `sim/bosses.js` |
+| Match rules, physics, hero bots | `sim/engine.js` |
+| How a beam, tracer, husk or boss body looks | `arsenal.js` |
 | How something looks or sounds in 3D, controls, HUD | `game.js` |
 | Connections, what is sent between players | `net.js` |
 | Who gets which seat, who opens a rematch, win counting | `blocks/party.js` |
@@ -23,7 +26,8 @@ So a change stays in one file:
 | --- | --- |
 | `blocks/bus.js`, `cosmetics.js`, `party.js`, `progress.js` | Nothing |
 | `blocks/screens.js` | `Bus`, element ids in `index.html` |
-| `sim.js` | Nothing |
+| `sim/engine.js`, `heroes.js`, `bosses.js` | Each other, nothing else |
+| `arsenal.js` | `sim`, and the drawing helpers and sounds of `game.js` |
 | `game.js` | `sim`, `Cosmetics`, `Bus`, and the `net.js` functions listed under "Known weak spot" |
 | `net.js` | `sim`, `game`, `Bus` |
 | `main.js` | Everything |
@@ -36,9 +40,22 @@ So a change stays in one file:
 
 There is no build step. `index.html` loads plain scripts that share one global scope. The order matters:
 
-`bus, cosmetics, party, progress, sim` → `three, peerjs` → `game` → `net` → `screens` → `main`
+`bus, cosmetics, party, progress` → `sim/engine, heroes, bosses` → `three, peerjs` → `game` → `arsenal` → `net` → `screens` → `main`
 
 A new block needs a script tag before the files that use it. Its file must create one global object and keep everything else private.
+
+## Seats, heroes, bosses
+
+Three different numbers. Mixing them up is the easiest mistake to make here.
+
+| Field of a player | Meaning |
+| --- | --- |
+| `p.i` | Seat, 0 to 3. Used for scores, names, looks, network |
+| `p.k` | Hero, a position in `HERO`. No two seats have the same |
+| `p.b` | Boss this player turns into when they take the throne |
+| `p.form` | Boss they are right now |
+
+`hs(p)` gives the hero's numbers, `bs(p)` the boss's.
 
 ## Events
 
@@ -57,7 +74,7 @@ A new block needs a script tag before the files that use it. Its file must creat
 
 ## The flows
 
-**Lobby.** The creator is the host. Guests pick a hero and press Ready. `Party.seating` turns the list into four seats: host first, then ready players, then the rest. If a hero is taken, the player gets the first free seat and is told so. When the host starts, ready guests enter by themselves.
+**Lobby.** The creator is the host. Guests pick a hero and press Ready. `Party.seating` turns the list into four seats: host first, then ready players, then the rest. If a hero is taken, the player gets the first free one and is told so. Bots fill the rest with random heroes, and keep them in a rematch. When the host starts, ready guests enter by themselves.
 
 **Rematch.** The party survives the match.
 
@@ -66,7 +83,7 @@ A new block needs a script tag before the files that use it. Its file must creat
 3. It starts early when the last guest gets ready. Whoever is not ready can still drop in later.
 4. A guest who presses first is shown to the host as wanting a rematch. Only the host can start.
 
-Last place opens the rematch as the boss. This is a deliberate catch-up rule: in 160 bot matches the opening boss won 48%, against 25% for an even chance. To drop it, pass `null` as the opener in `hostGo` and in the `ui:again` handler in `main.js`.
+Last place opens the rematch as the boss. This is a deliberate catch-up rule: in 700 bot matches the opening boss won 45%, against 25% for an even chance. To drop it, pass `null` as the opener in `hostGo` and in the `ui:again` handler in `main.js`.
 
 **Reasons to return.** A finished match gives XP. Levels open looks. Three bounties a day are the same for everyone on that local date. Matches that break off give nothing.
 
@@ -76,11 +93,11 @@ Each browser shares one small object. The latest version wins.
 
 | Key | From | Content |
 | --- | --- | --- |
-| `n`, `h`, `c` | all | Name, chosen hero, look |
+| `n`, `h`, `b`, `c` | all | Name, chosen hero, chosen boss, look |
 | `r` | guest | 1 = ready |
 | `j`, `in` | guest | In the match, current input |
 | `cd`, `tl` | host | Countdown seconds, wins as `[[playerId, count]]` |
-| `hs` | host | Match state. Added for this work: `lk` looks per seat; at the end `st` stats per seat and `bs` stats at the moment each player took the seat |
+| `hs` | host | Match state. Added for this work: `lk` looks per seat; at the end `st` stats per seat and `bs` stats at the moment each player took the seat. `U` husks, `A` pools |
 
 To add a key a guest sends, add it to `clean` in `net.js`. If other guests must see it too, also add it to the `L` list in `push`. Treat every value from another player as hostile: clamp numbers, clean names with `nm`, look up indexes.
 

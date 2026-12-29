@@ -10,15 +10,12 @@ const Progress = (() => {
     { id: 'crowns', goal: 3, text: 'Become the boss 3 times', step: m => m.crowns },
     { id: 'damage', goal: 6000, text: 'Deal 6000 damage', step: m => m.dealt },
     { id: 'kills', goal: 15, text: 'Take down 15 heroes', step: m => m.kills },
-    { id: 'swats', goal: 10, text: 'Bat back 10 rockets as the boss', step: m => m.swats },
+    { id: 'swats', goal: 10, text: 'Bat back 10 rockets as the Colossus', step: m => m.swats },
     { id: 'slain', goal: 2, text: 'Land the final blow on a boss twice', step: m => m.slain },
     { id: 'plays', goal: 3, text: 'Finish 3 matches', step: () => 1 },
     { id: 'win', goal: 1, text: 'Win a match', step: m => m.won ? 1 : 0 },
     { id: 'long', goal: 30, text: 'Hold one reign for 30 seconds', step: m => m.best, best: true },
-    { id: 'hero0', goal: 1, text: 'Finish a match as Rocket', step: m => m.hero === 0 ? 1 : 0 },
-    { id: 'hero1', goal: 1, text: 'Finish a match as Swarm', step: m => m.hero === 1 ? 1 : 0 },
-    { id: 'hero2', goal: 1, text: 'Finish a match as Mender', step: m => m.hero === 2 ? 1 : 0 },
-    { id: 'hero3', goal: 1, text: 'Finish a match as Mortar', step: m => m.hero === 3 ? 1 : 0 },
+    ...['Rocket', 'Swarm', 'Mender', 'Mortar', 'Gunner', 'Railgun', 'Channeler'].map((name, hero) => ({ id: 'hero' + hero, goal: 1, text: `Finish a match as ${name}`, step: m => m.hero === hero ? 1 : 0 })),
   ];
   const RECORDS = [['best', 'Longest reign', 's'], ['dealt', 'Most damage', ''], ['kills', 'Most takedowns', ''], ['swats', 'Most rockets batted back', '']];
   const dayOf = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
