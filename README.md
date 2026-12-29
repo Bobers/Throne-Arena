@@ -8,9 +8,10 @@ A static site with no build step, plus one small function that helps browsers fi
 
 | Path | What it holds |
 | --- | --- |
-| `public/js/sim.js` | Rules, physics, bots. No drawing. Tuning numbers are in `T`, `BOSS` and `HERO` |
+| `public/js/sim.js` | Rules, physics, bots. No drawing. Tuning numbers are in `T`, `BOSS` and `HERO`, upgrades in `HMOD` and `BMOD` |
 | `public/js/game.js` | 3D scene, effects, sound, input, HUD |
 | `public/js/net.js` | Online play: the host runs the match, the others predict their own movement |
+| `public/js/upgrades.js` | Progression: banked rule time, upgrade picks, equipment. Saved in the browser |
 | `public/js/main.js` | Start-up |
 | `api/signal.mjs`, `lib/signal.mjs` | Passes the first handshake between two browsers |
 | `public/vendor/` | Three.js r128 and PeerJS 1.5.4 (both MIT) |
@@ -21,6 +22,7 @@ A static site with no build step, plus one small function that helps browsers fi
     npm run dev        # play at http://localhost:3000
     npm test           # rule tests
     npm run balance    # 60 bot matches: wins per hero, reign length
+    npm run balance -- upgrades 80    # each upgrade against standard gear, takes minutes
 
 ## Working on it
 

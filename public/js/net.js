@@ -19,7 +19,7 @@ $('#nick').onkeydown=e=>{if(e.key==='Enter')$('#gnet').click()};
 //   1. /api/signal on this site, which ad blockers leave alone
 //   2. the public PeerJS server (set PEER to use your own, e.g. {host:'peer.example.com',port:443,path:'/',secure:true})
 const PEER=window.PEER_OPTS||{},PRE='throne-arena-v1-',AB='abcdefghjkmnpqrstuvwxyz23456789',rid=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>AB[v%AB.length]).join(''),
-  clean=o=>{const c={};if(o&&typeof o==='object')for(const k of['n','h','j','in'])if(o[k]!=null)c[k]=o[k];return c};
+  clean=o=>{const c={};if(o&&typeof o==='object')for(const k of['n','h','j','in','md'])if(o[k]!=null)c[k]=o[k];return c};
 const ICE=()=>({iceServers:[...((window.peerjs&&peerjs.util.defaultConfig.iceServers)||[{urls:'stun:stun.l.google.com:19302'}]),{urls:'stun:stun.cloudflare.com:3478'}]});
 const signal=async(q,body)=>{const r=await fetch('/api/signal'+q,body?{method:'POST',body:JSON.stringify(body)}:{cache:'no-store'});if(!r.ok)throw Error('site '+r.status);return r.json()};
 const gathered=pc=>new Promise(ok=>{if(pc.iceGatheringState==='complete')return ok();const t=setTimeout(ok,2500);pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);ok()}})});
@@ -69,19 +69,19 @@ function enter(code,hub){room=openRoom(code,hub);room.presence({n:nick()});room.
   if(hub){$('#inv').hidden=false;$('#link').value=location.href.split('#')[0]+'#'+code}lobby()}
 const store=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){return null}};
 $('#copy').onclick=async()=>{const l=$('#link');l.select();try{await navigator.clipboard.writeText(l.value)}catch(e){try{document.execCommand('copy')}catch(x){}}$('#copy').textContent='Copied';setTimeout(()=>$('#copy').textContent='Copy link',1500)};
-const joinMatch=h=>{net={role:'join',host:h.peer,names:[],want:+$('input[name=p1]:checked').value,id:null,seen:0,fq:-1,log:[],ex:0,ey:0,ez:0,at:performance.now(),fcd:0,note:''};room.presence({n:nick(),h:net.want,j:1});$('#who').textContent='Joining';$('#gnet').disabled=true;if(!coarse)lock();waitSeat()};
+const joinMatch=h=>{net={role:'join',host:h.peer,names:[],want:+$('input[name=p1]:checked').value,id:null,seen:0,fq:-1,log:[],ex:0,ey:0,ez:0,at:performance.now(),fcd:0,note:''};room.presence({n:nick(),h:net.want,md:myMods(),j:1});$('#who').textContent='Joining';$('#gnet').disabled=true;if(!coarse)lock();waitSeat()};
 $('#gnet').onclick=()=>{audio();if(!room){const code=rid(7);store('throne-own',code);history.replaceState(null,'','#'+code);return enter(code,true)}
   if(room.hub)return hostStart(+$('input[name=p1]:checked').value);const h=liveHost();if(h)joinMatch(h);else{pend=true;lobby()}};
 {const c=location.hash.slice(1).toLowerCase();if(/^[a-z0-9]{5,12}$/.test(c))enter(c,store('throne-own')===c)}
 addEventListener('hashchange',()=>location.reload());
 // ---- host ----
-function hostStart(want){me=want;newGame((want+1+Math.floor(Math.random()*3))%4,want);const m=mine();
+function hostStart(want){me=want;newGame((want+1+Math.floor(Math.random()*3))%4,want,loadouts());const m=mine();
   net={role:'host',id:Math.random().toString(36).slice(2,8),t0:Date.now(),seats:[null,null,null,null],names:[null,null,null,null],rx:{},log:[],fq:0,sent:0,note:''};net.seats[want]=m?m.peer:'me';net.names[want]=nick();room.presence({n:nick(),j:null,in:null}).catch(()=>{});show(false)}
 function hostInputs(all){const P=people(),now=performance.now();
   const rival=null;if(rival&&N(rival.presence.hs.t0,1e15)<net.t0&&now-(net.born||(net.born=now))<6000){const w=me;run=false;clear();net=null;$('#hud').hidden=true;$('#menu').hidden=false;room.presence({hs:null}).catch(()=>{});$('#gnet').disabled=false;$('#gnet').click();return}
   net.seats.forEach((id,i)=>{if(id&&i!==me&&!P.some(p=>p.peer===id&&p.presence.j)){net.seats[i]=net.names[i]=null}});
   for(const p of P){if(p.sameTab||!p.presence.j)continue;let i=net.seats.indexOf(p.peer);
-    if(i<0){const h=N(p.presence.h,3)|0;i=net.seats[h]===null?h:net.seats.indexOf(null);if(i<0)continue;net.seats[i]=p.peer;net.rx[i]=null}
+    if(i<0){const h=N(p.presence.h,3)|0;i=net.seats[h]===null?h:net.seats.indexOf(null);if(i<0)continue;net.seats[i]=p.peer;net.rx[i]=null;const d=Array.isArray(p.presence.md)?p.presence.md:[];G.P[i].m=[modIx(d[i],HMOD[i]),modIx(d[4],BMOD)]}
     net.names[i]=nm(p.presence.n)||'Player';const a=p.presence.in;if(!Array.isArray(a)){all[i]={mx:0,mz:0,yaw:G.P[i].yaw,pitch:0,aim:{x:0,y:0,z:0}};continue}
     const r=net.rx[i];if(!r||r.a!==a[0])net.rx[i]={a:N(a[0],1e12),t:now};
     if(now-net.rx[i].t>5000)continue;// silent for 5 s: a bot plays the seat until they return
@@ -92,22 +92,22 @@ function hostSend(force){const now=performance.now();if(!force&&now-net.sent<32)
   const P=G.P.map((p,i)=>{const r=net.rx[i],c=p.cast,l=p.leap,b=p.beam;return[(p.boss?1:0)|(p.out?2:0)|(p.air?4:0)|(p.rage?8:0),RT(p.hp),RT(p.x*100),RT(p.y*100),RT(p.z*100),RT(p.yaw*1000),RT(p.pitch*100),RT(p.vx*10),RT(p.vy*10),RT(p.vz*10),RT(p.dead*10),RT(p.claim*100),RT(p.score*10),RT(p.dashT*100),RT(p.inv*100),
     KS.map(k=>RT(p.cd[k]*10)),r&&net.seats[i]?[r.a,RT(now-r.t)]:0,c?[KS.indexOf(c.k),RT(c.t*100),c.x==null?0:RT(c.x*10),c.z==null?0:RT(c.z*10)]:0,l?[l.x,l.z,l.x0,l.z0,l.y0,l.t].map(v=>RT(v*100)):0,b&&b.ex!=null?[b.ox,b.oy,b.oz,b.ex,b.ey,b.ez].map(v=>RT(v*10)):0,RT((p.dx||0)*100),RT((p.dz||0)*100),p.crowns]});
   let S=G.shots.map(q=>[q.o,(q.big?1:0)|(q.back?2:0),RT(q.x*10),RT(q.y*10),RT(q.z*10),RT(q.vx),RT(q.vy),RT(q.vz)]),F=net.log.map(l=>l.a);
-  const hs={id:net.id,t0:net.t0,n0:RT(now),s:net.seats,n:net.names,ph:G.phase==='throne'?1:0,gr:RT(G.grace*100),m:G.msg,mt:RT(G.msgT*10),t:RT(G.t*10),P,S,R:G.rings.filter(q=>q.r>-2).map(q=>[RT(q.x*10),RT(q.z*10),RT(q.r*10)]),D:G.domes.map(q=>[q.x,q.y,q.z,q.t].map(v=>RT(v*10))),fq:net.fq,F};
-  if(G.winner!=null){hs.w=G.winner;hs.g=[G.reigns.length,...[G.reigns.reduce((a,b)=>a+b,0)/G.reigns.length,Math.max(...G.reigns)].map(RT)]}
-  while(JSON.stringify(hs).length>9000&&(hs.F.length||hs.S.length)){if(hs.F.length>8)hs.F=hs.F.slice(-Math.floor(hs.F.length*.7));else if(hs.S.length)hs.S=hs.S.slice(Math.ceil(hs.S.length*.25));else hs.F=[]}
-  room.presence({hs}).catch(()=>{})}
+  const st={id:net.id,md:G.P.map(p=>p.m),t0:net.t0,n0:RT(now),s:net.seats,n:net.names,ph:G.phase==='throne'?1:0,gr:RT(G.grace*100),m:G.msg,mt:RT(G.msgT*10),t:RT(G.t*10),P,S,R:G.rings.filter(q=>q.r>-2).map(q=>[RT(q.x*10),RT(q.z*10),RT(q.r*10)]),D:G.domes.map(q=>[q.x,q.y,q.z,q.t].map(v=>RT(v*10))),fq:net.fq,F};
+  if(G.winner!=null){st.w=G.winner;st.g=[G.reigns.length,...[G.reigns.reduce((a,b)=>a+b,0)/G.reigns.length,Math.max(...G.reigns)].map(RT)]}
+  while(JSON.stringify(st).length>9000&&(st.F.length||st.S.length)){if(st.F.length>8)st.F=st.F.slice(-Math.floor(st.F.length*.7));else if(st.S.length)st.S=st.S.slice(Math.ceil(st.S.length*.25));else st.F=[]}
+  room.presence({hs:st}).catch(()=>{})}
 // A hidden tab or covered window gets no animation frames; a worker's clock then keeps the match running.
 try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'])));w.onmessage=()=>{const n=performance.now();if(run&&net&&n-last>90){let d=Math.min(.5,(n-Math.max(last,ticked))/1000);ticked=n;undrawn=true;for(;d>0&&run;d-=.1)advance(Math.min(.1,d));undrawn=false}}}catch(e){}
 // ---- joined player ----
 const hostState=()=>{const h=people().find(p=>p.peer===net.host);return h&&h.presence.hs&&Array.isArray(h.presence.hs.P)?h.presence.hs:null};
 function waitSeat(){if(!net||net.role!=='join'||run)return;const h=hostState(),m=mine();if(!h&&performance.now()-net.at<8000)return setTimeout(waitSeat,150);if(!h||h.w!=null)return netStop('That match has ended');
   const i=m?h.s.indexOf(m.peer):-1;if(i<0){$('#who').textContent=h.s.every(Boolean)?'The match is full. You get the next free seat.':'Joining';return setTimeout(waitSeat,150)}
-  me=i;newGame((i+1)%4,i);G.fx=[];net.id=h.id;take(h,true);show(G.P[me].boss)}
+  me=i;newGame((i+1)%4,i);G.fx=[];net.id=h.id;take(h,true);net.s0=G.P[me].score;show(G.P[me].boss)}
 function take(h,first){const now=performance.now(),p=G.P[me],old={x:p.x,y:p.y,z:p.z,gone:p.out||p.dead};net.at=now;net.seen=h.n0;if(Array.isArray(h.n))net.names=h.n.slice(0,4).map(v=>nm(v)||null);
   G.phase=h.ph?'throne':'fight';G.grace=N(h.gr,1e3)/100;G.msg=String(h.m||'').slice(0,60);G.msgT=N(h.mt,100)/10;G.t=N(h.t,1e6)/10;
-  h.P.slice(0,4).forEach((a,i)=>{const q=G.P[i],f=a[0]|0,wb=q.boss,v=k=>N(a[k],1e7);q.boss=!!(f&1);q.out=!!(f&2);q.rage=!!(f&8);const hp=v(1);if(hp<q.hp&&!first)q.flash=.1;q.hp=hp;q.max=q.boss?BOSS.hp:HERO[i].hp;q.dead=v(10)/10;q.claim=v(11)/100;q.score=v(12)/10;q.crowns=v(22)|0;q.inv=v(14)/100;
+  h.P.slice(0,4).forEach((a,i)=>{const q=G.P[i],f=a[0]|0,wb=q.boss,v=k=>N(a[k],1e7);q.m=Array.isArray(h.md)&&Array.isArray(h.md[i])?[modIx(h.md[i][0],HMOD[i]),modIx(h.md[i][1],BMOD)]:[-1,-1];q.boss=!!(f&1);q.out=!!(f&2);q.rage=!!(f&8);const hp=v(1);if(hp<q.hp&&!first)q.flash=.1;q.hp=hp;q.max=q.boss?BOSS.hp:HERO[i].hp;q.dead=v(10)/10;q.claim=v(11)/100;q.score=v(12)/10;q.crowns=v(22)|0;q.inv=v(14)/100;
     q.s={x:v(2)/100,y:v(3)/100,z:v(4)/100,yaw:v(5)/1000,pitch:v(6)/100,vx:v(7)/10,vy:v(8)/10,vz:v(9)/10};KS.forEach((k,n)=>q.cd[k]=N(a[15]&&a[15][n],1e4)/10);
-    const c=a[17],l=a[18],b=a[19];q.cast=Array.isArray(c)&&KS[c[0]]?{k:KS[c[0]],t:N(c[1],1e4)/100,wind:BOSS[KS[c[0]]].wind,R:BOSS[KS[c[0]]].R,x:c[0]===0||c[0]===2?N(c[2],2e3)/10:null,z:N(c[3],2e3)/10}:null;
+    const c=a[17],l=a[18],b=a[19];q.cast=Array.isArray(c)&&KS[c[0]]?{k:KS[c[0]],t:N(c[1],1e4)/100,wind:bs(q)[KS[c[0]]].wind,R:bs(q)[KS[c[0]]].R,x:c[0]===0||c[0]===2?N(c[2],2e3)/10:null,z:N(c[3],2e3)/10}:null;
     if(q.cast)q.cast.t0=q.cast.t;q.leap=Array.isArray(l)?Object.fromEntries(['x','z','x0','z0','y0','t'].map((k,n)=>[k,N(l[n],2e4)/100])):null;q.beam=Array.isArray(b)?Object.fromEntries(['ox','oy','oz','ex','ey','ez'].map((k,n)=>[k,N(b[n],3e3)/10])):null;
     if(i===me){Object.assign(q,q.s,{yaw,pitch,air:!!(f&4),dashT:v(13)/100,dx:v(20)/100,dz:v(21)/100});const k=a[16];if(Array.isArray(k)){const from=N(k[0],1e12)+N(k[1],1e5);net.log=net.log.filter(o=>o.t>from&&now-o.t<700);if(alive(q)&&G.grace<=0||!q.boss){G.quiet=1;for(const o of net.log)local(q,o.I,1/60);G.quiet=0}}
       const ex=old.x+net.ex-q.x,ey=old.y+net.ey-q.y,ez=old.z+net.ez-q.z;if(first||old.gone||wb!==q.boss||Math.hypot(ex,ey,ez)>9)net.ex=net.ey=net.ez=0;else{net.ex=ex;net.ey=ey;net.ez=ez}}
@@ -122,7 +122,7 @@ function joinTick(dt){const h=hostState(),now=performance.now(),m=mine();if(!peo
   net.note=now-net.at>1500?'Waiting for the host':'';
   const I=paused?idle():input();if(I.jump&&!G.P[me].boss){if(!net.held)jumpT=.14;net.held=1;I.jump=jumpT>0}else if(!I.jump)net.held=0;if(jumpT>0){jumpT-=dt;I.jump=true}
   acc+=dt;const p=G.P[me];while(acc>=1/60){acc-=1/60;net.log.push({t:now,I});local(p,I,1/60)}
-  net.fcd-=dt;if(I.fire&&!p.boss&&alive(p)&&net.fcd<=0&&p.cd.fire<=.05){net.fcd=HERO[me].cd;G.fx.push({k:'shoot',x:p.x-Math.cos(yaw)*.45,y:p.y+1.5,z:p.z+Math.sin(yaw)*.45,o:me})}
+  net.fcd-=dt;if(I.fire&&!p.boss&&alive(p)&&net.fcd<=0&&p.cd.fire<=.05){net.fcd=hs(p).cd;G.fx.push({k:'shoot',x:p.x-Math.cos(yaw)*.45,y:p.y+1.5,z:p.z+Math.sin(yaw)*.45,o:me})}
   if(now-(net.sent||0)>30){net.sent=now;const b=(I.fire?1:0)|(I.skill?2:0)|(I.dash?4:0)|(I.jump?8:0);net.bits=b;room.presence({in:[RT(now),RT(I.mx*100),RT(I.mz*100),RT(yaw*1000),RT(pitch*1000),RT(I.aim.x*10),RT(I.aim.y*10),RT(I.aim.z*10),b]}).catch(()=>{})}}
 function joinView(dt){const age=Math.min(.25,(performance.now()-net.at)/1000),k=Math.min(1,dt*16),p=G.P[me];
   G.P.forEach((q,i)=>{if(q.cast)q.cast.t=Math.min(q.cast.wind,q.cast.t0+age);q.flash=Math.max(0,q.flash-dt);if(i===me||!q.s)return;const o=q.s;q.x+=(o.x+o.vx*age-q.x)*k;q.y+=(o.y+(Math.abs(o.vy)>.5?o.vy*age:0)-q.y)*k;q.z+=(o.z+o.vz*age-q.z)*k;q.vx=o.vx;q.vz=o.vz;q.air=Math.abs(o.vy)>.5;q.pitch=o.pitch;q.yaw+=Math.atan2(Math.sin(o.yaw-q.yaw),Math.cos(o.yaw-q.yaw))*k});
@@ -130,4 +130,4 @@ function joinView(dt){const age=Math.min(.25,(performance.now()-net.at)/1000),k=
   const f=Math.exp(-9*dt);net.ex*=f;net.ey*=f;net.ez*=f;net.add=[net.ex,net.ey,net.ez];p.x+=net.ex;p.y+=net.ey;p.z+=net.ez}
 function joinUnview(){if(!net||!net.add||!G)return;const p=G.P[me];p.x-=net.add[0];p.y-=net.add[1];p.z-=net.add[2]}
 function netEnd(){if(!net)return;if(net.sum){const[n,a,m]=net.sum;$('#mp').textContent=`${Math.floor(G.t/60)} min ${Math.round(G.t%60)} s, ${n} reigns, ${a} seconds each on average, longest ${m}.`}if(room&&net.role==='join')room.presence({j:null,in:null}).catch(()=>{});net=null;lobby()}
-function netStop(why){run=false;clear();if(document.pointerLockElement)document.exitPointerLock();if(room)room.presence({j:null,in:null}).catch(()=>{});net=null;$('#hud').hidden=true;$('#menu').hidden=false;$('#mt').textContent=why;$('#mp').textContent='Join again, or start a match against bots.';if(room)lobby()}
+function netStop(why){const had=run&&G?G.P[me].score-(net&&net.s0||0):0;run=false;clear();if(document.pointerLockElement)document.exitPointerLock();if(room)room.presence({j:null,in:null}).catch(()=>{});net=null;$('#hud').hidden=true;$('#menu').hidden=false;$('#mt').textContent=why;$('#mp').textContent='Join again, or start a match against bots.';if(room)lobby();if(had>0)reward(had)}

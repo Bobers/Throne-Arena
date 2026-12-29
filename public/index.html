@@ -15,7 +15,9 @@
 <div id="menu"><div>
 <h1 id="mt">Kill the boss. Become the boss.</h1>
 <p id="mp">Three heroes with rocket launchers bring down one giant. When it falls, the team is over: stand alone at the throne for 3 seconds to become the next giant. First to 90 seconds of rule wins.</p>
+<div id="reward" hidden></div>
 <div id="cards" role="radiogroup" aria-label="Your hero"></div>
+<div id="load"></div>
 <div id="opts"><button id="ghero" disabled>Loading the hall</button><button id="gboss" disabled>Start as the boss</button></div>
 <div id="net"><h2>Play with friends</h2><p id="who">No account needed. Create a link, send it to up to three friends, and start whenever you like. They can also drop in mid-match.</p><div id="inv" hidden><input id="link" readonly aria-label="Invite link"><button id="copy">Copy link</button></div><div id="join"><input id="nick" maxlength="14" autocomplete="off" placeholder="Your name" aria-label="Your name"><button id="gnet">Create invite link</button></div></div>
 <p id="keys">WASD moves, the mouse aims, left click fires, right click or E uses your skill, Shift dashes, Space jumps. Fire at your own feet while jumping to rocket jump. Rockets shove allies too. Esc or P pauses, M mutes.</p>
@@ -26,6 +28,7 @@
 <script src="vendor/three.min.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="js/game.js"></script>
+<script src="js/upgrades.js"></script>
 <script src="js/net.js"></script>
 <script src="js/main.js"></script>
 </body></html>

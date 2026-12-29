@@ -47,3 +47,17 @@ button,select{font:700 17px "Alegreya Sans",system-ui,sans-serif;min-height:44px
 #ghero{background:var(--hot);color:#1c1331}#gboss{background:#fff;color:#1c1331}
 #net{display:grid;gap:8px;padding:14px 16px;border-radius:10px;background:#1c1331b0}#net h2{font-size:26px}#join,#inv{display:flex;gap:10px;flex-wrap:wrap}#join input,#inv input{flex:1 1 160px;font:500 17px "Alegreya Sans",system-ui,sans-serif;min-height:44px;border:0;border-radius:8px;padding:0 14px;background:#fff;color:#1c1331;user-select:text;-webkit-user-select:text}#join button,#inv button{flex:1 1 160px;background:#ffcf3f;color:#1c1331}#join button:disabled{background:#8f80ad}
 #keys{color:var(--soft);font-size:15px}
+#bank{display:grid;gap:6px}#bank i{display:block;height:10px;border-radius:5px;background:#1c1331;overflow:hidden}#bank i b{display:block;height:100%;background:#ffcf3f}
+#load{display:grid;gap:10px}
+#gear{background:#1c1331b0;border-radius:10px;padding:4px 16px}#gear[open]{padding-bottom:14px}
+#gear summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}#gear summary::before{content:"+";width:1.2em;font-size:22px}#gear[open] summary::before{content:"\2212"}
+#gear fieldset{border:0;margin:0;padding:0 0 8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}#gear legend{padding:4px 0;font-size:15px;color:var(--soft)}
+#gear label{position:relative;border-radius:8px;padding:9px 12px;background:#e4dcec;color:#1c1331;font-size:15px;line-height:1.25;cursor:pointer}
+#gear input{position:absolute;opacity:0}#gear label b,#gear label span{display:block}
+#gear label:has(:checked){background:#ffcf3f}#gear label:has(:focus-visible){outline:3px solid #fff;outline-offset:2px}
+#gear label.locked{background:#4a3b69;color:#d5c9ea;cursor:default}
+#reward{background:#ffcf3f;color:#1c1331;border-radius:10px;padding:14px 16px}#reward h2{font-size:30px;margin-bottom:10px}
+#reward div{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+#reward button{background:var(--c);color:#fff;text-align:left;padding:12px 14px;display:grid;gap:3px;align-content:start;line-height:1.25}
+#reward button small{font-size:14px;font-weight:700}#reward button b{font-size:21px}#reward button span{font-weight:500;font-size:15px}
+#reward button:hover{filter:brightness(1.12)}#reward :focus-visible{outline-color:#1c1331}
