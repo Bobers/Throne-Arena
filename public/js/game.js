@@ -1,12 +1,12 @@
 // Drawing, sound, input and HUD.
 const $=s=>document.querySelector(s),cv=$('#cv'),coarse=matchMedia('(pointer:coarse)').matches,V=(x,y,z)=>new THREE.Vector3(x,y,z);
-$('#cards').innerHTML=HERO.map((h,i)=>`<label style="--c:${h.c}"><input type="radio" name="p1" id="p1-${i}" value="${i}" ${i?'':'checked'}><strong>${h.n}</strong>${h.d}</label>`).join('');
-$('#forms').innerHTML=BOSSES.map((b,i)=>`<label style="--c:#4a3780"><input type="radio" name="p2" id="p2-${i}" value="${i}" ${i?'':'checked'}><strong>${b.n}</strong>${b.d}</label>`).join('');
+$('#cards').innerHTML=HERO.map((h,i)=>`<label style="--c:${h.c}"><input type="radio" name="p1" id="p1-${i}" value="${i}" ${i?'':'checked'}><strong>${h.n}</strong>${h.d}<small><b>${HESC[i].n}:</b> ${HESC[i].d}</small></label>`).join('');
+$('#forms').innerHTML=BOSSES.map((b,i)=>`<label style="--c:#4a3780"><input type="radio" name="p2" id="p2-${i}" value="${i}" ${i?'':'checked'}><strong>${b.n}</strong>${b.d}<small><b>${BESC[i].n}:</b> ${BESC[i].d}</small></label>`).join('');
 $('#score').innerHTML=[0,1,2,3].map(()=>`<div><span></span><i><b></b></i></div>`).join('');
 // colour of the hero in a seat
 const col=i=>G&&G.P[i]?hs(G.P[i]).c:'#fff';
 $('#tags').innerHTML=[0,1,2,3,4].map(i=>`<div class="tag" hidden><span></span><i><b></b></i></div>`).join('');
-if(coarse)$('#keys').textContent='The left stick moves, dragging on the scene aims, and the four buttons fire, use your skill, dash and jump. Fire at your own feet while jumping to rocket jump. Rockets shove allies too.';
+if(coarse)$('#keys').textContent='The left stick moves, dragging on the scene aims, and the buttons fire, use your skill, dash, jump and escape. The escape works once per life. Hits on the head hurt more. Fire at your own feet while jumping to rocket jump. Rockets shove allies too.';
 let rn;try{rn=new THREE.WebGLRenderer({canvas:cv,antialias:!coarse,powerPreference:'high-performance'})}catch(e){$('#mp').textContent='This browser has 3D graphics (WebGL) turned off, so the game cannot start. Turn on hardware acceleration in the browser settings, or open this page in another browser.';for(const b of ['#ghero','#gboss','#gnet'])$(b).disabled=true;$('#ghero').textContent='3D is not available';throw e}
 rn.setPixelRatio(Math.min(coarse?1.5:2,devicePixelRatio||1));rn.shadowMap.enabled=true;rn.outputEncoding=THREE.sRGBEncoding;
 const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(68,1,.2,700);sc.fog=new THREE.Fog('#d99a9c',70,330);
@@ -92,7 +92,7 @@ let ac=null,mute=false,nb=null;const audio=()=>{try{ac=ac||new(window.AudioConte
 function snd(x,z,vol,len,cut,tone){if(!ac||mute)return;const p=G.P[me],d=Math.hypot(x-p.x,z-p.z);vol*=1/(1+d/22);if(vol<.012)return;const t=ac.currentTime,g=ac.createGain(),f=ac.createBiquadFilter(),n=ac.createBufferSource();n.buffer=nb;f.type='lowpass';f.frequency.setValueAtTime(cut,t);f.frequency.exponentialRampToValueAtTime(60,t+len);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);n.connect(f).connect(g).connect(ac.destination);n.start(t,Math.random()*.4,len);
  if(tone){const o=ac.createOscillator(),h=ac.createGain();o.frequency.setValueAtTime(tone,t);o.frequency.exponentialRampToValueAtTime(28,t+len);h.gain.setValueAtTime(vol*1.2,t);h.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(h).connect(ac.destination);o.start(t);o.stop(t+len)}}
 // input
-let net=null,run=false,paused=false,locked=false,me=0,yaw=0,pitch=0,shake=0,hitT=0,hurtT=0,cy=0;
+let net=null,run=false,paused=false,locked=false,me=0,yaw=0,pitch=0,shake=0,hitT=0,hurtT=0,headT=0,cy=0;
 const K={},B={},S={x:0,y:0},ms={l:false,r:false};
 const still=()=>paused&&!net,who=i=>net&&net.names[i]||hs(G.P[i]).n;
 const clear=()=>{for(const k in K)K[k]=false;for(const k in B)B[k]=false;ms.l=ms.r=false};
@@ -112,13 +112,13 @@ const st=$('#stick'),kn=st.firstChild,sm=e=>{const r=st.getBoundingClientRect();
 st.onpointerdown=e=>{paused=false;st.setPointerCapture(e.pointerId);sm(e)};st.onpointermove=e=>{if(st.hasPointerCapture(e.pointerId))sm(e)};st.onpointerup=st.onpointercancel=()=>{S.x=S.y=0;kn.style.transform=''};
 const dir=()=>V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
 function aimAt(p){const d=dir(),o=cam.position,F=marks(p);let best=null;
-  if(coarse){let bd=.2;for(const q of F){const v=V(q.x,q.y+(q.boss?7:1),q.z).sub(o).normalize(),a=v.angleTo(d);if(a<bd){bd=a;best=q}}if(best)return{x:best.x,y:best.y+(best.boss?7:.4),z:best.z}}
+  if(coarse){let bd=.2;for(const q of F){const v=V(q.x,q.y+(q.boss?7:1),q.z).sub(o).normalize(),a=v.angleTo(d);if(a<bd){bd=a;best=q}}if(best){const at=y=>V(best.x,y,best.z).sub(o).normalize().angleTo(d),low=best.y+(best.boss?7:.4),top=best.husk?low:headOf(best).y;return{x:best.x,y:at(top)<at(low)?top:low,z:best.z}}}
   const s=Math.hypot(o.x-p.x,o.z-p.z)*Math.cos(pitch)+(p.boss?3:.5);let t=Math.max(1,s*.9);
   for(;t<190;t+=.6){const x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;if(y<H(x,z)||inPil(x,z)||Math.hypot(x,z)>T.R||F.some(q=>near(q,x,y,z)<.3))return{x,y,z}}
   return{x:o.x+d.x*t,y:o.y+d.y*t,z:o.z+d.z*t}}
 function input(){const p=G.P[me];if(K.ArrowLeft)yaw+=.035;if(K.ArrowRight)yaw-=.035;if(K.ArrowUp)pitch=Math.min(1.3,pitch+.02);if(K.ArrowDown)pitch=Math.max(-1.35,pitch-.02);
   const f=(K.KeyW?1:0)-(K.KeyS?1:0)-S.y,r=(K.KeyD?1:0)-(K.KeyA?1:0)+S.x;
-  return{mx:Math.sin(yaw)*f-Math.cos(yaw)*r,mz:Math.cos(yaw)*f+Math.sin(yaw)*r,yaw,pitch,aim:aimAt(p),fire:ms.l||B.fire,skill:ms.r||K.KeyE||B.skill,dash:K.ShiftLeft||K.ShiftRight||B.dash,jump:K.Space||B.jump}}
+  return{mx:Math.sin(yaw)*f-Math.cos(yaw)*r,mz:Math.cos(yaw)*f+Math.sin(yaw)*r,yaw,pitch,aim:aimAt(p),fire:ms.l||B.fire,skill:ms.r||K.KeyE||B.skill,dash:K.ShiftLeft||K.ShiftRight||B.dash,jump:K.Space||B.jump,esc:K.KeyQ||B.esc}}
 // per-frame visuals
 function effects(){for(const f of G.fx){const p=G.P[me],near=f.x==null?0:1/(1+Math.hypot(f.x-p.x,f.z-p.z)/14);arsenalFx(f,near);numbersFx(f);
   if(f.k==='boom'){burst(f);snd(f.x,f.z,f.big?.8:.4,f.big?.9:.45,f.big?900:1500,f.big?90:130);shake+=near*(f.big?.9:.35)}
@@ -133,7 +133,7 @@ function effects(){for(const f of G.fx){const p=G.P[me],near=f.x==null?0:1/(1+Ma
   if(f.k==='pulse')for(let i=0;i<48;i++){const a=i*.262,r=4+i%3*5;puff(f.x+Math.sin(a)*r,f.y+.5,f.z+Math.cos(a)*r,0,5+i%4,0,.28,.8,'#59e39b')}
   if(f.k==='crown'){snd(0,0,1,1.6,900,55);shake+=1.2;for(let i=0;i<70;i++){const a=i*.09;puff(0,T.top+1+i%5*2,0,Math.sin(a)*34,rs()*3,Math.cos(a)*34,1.1,.9,i%2?col(f.i):'#ffcf3f')}}
   if(f.k==='fall'){corpse={...f,t:0,f:G.P[f.i].form};for(const m of CMS)m.visible=false;snd(f.x,f.z,1,1.5,400,60);shake+=near*1.5}
-  if(f.k==='hit'){if(f.o===me)hitT=.12;if(f.q===me){hurtT=Math.min(1,.35+f.d/90);shake+=Math.min(1.4,f.d/45)}}}
+  if(f.k==='hit'){if(f.o===me){hitT=.12;if(f.big){headT=.22;snd(G.P[me].x,G.P[me].z,.3,.12,6000,1250)}}if(f.q===me){hurtT=Math.min(1,.35+f.d/90);shake+=Math.min(1.4,f.d/45)}}}
   G.fx=[]}
 function pose(g,p,t,dt){const u=g.userData,sp=Math.hypot(p.vx,p.vz),w=t*(p.boss?4.6:13),k=Math.min(1,sp/8);
   if(!p.boss){g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;const s=p.air?.7:Math.sin(w)*k*.9;u.L.rotation.x=s;u.R.rotation.x=p.air?-.5:-s;u.a.rotation.x=-p.pitch;return}
@@ -176,10 +176,10 @@ const sd=[...$('#score').children];
 function hud(p,b,dt,w,h){sd.forEach((d,i)=>{const q=G.P[i];d.firstChild.textContent=`${i===me?'You':who(i)} ${Math.floor(q.score)}s`;d.querySelector('b').style.width=q.score/T.win*100+'%';d.querySelector('b').style.background=col(i)});
   $('#boss').hidden=!b;if(b){$('#boss b').style.width=b.hp/b.max*100+'%';$('#boss').className=b.rage?'rage':''}
   $('#hp span').textContent=Math.ceil(p.hp);$('#hp b').style.width=p.hp/p.max*100+'%';
-  hitT-=dt;hurtT=Math.max(0,hurtT-dt*1.8);$('#cross').className=hitT>0?'hit':!p.boss&&p.ch&&!p.ch.free?'lock':'';$('#hurt').style.opacity=hurtT*.8;
+  hitT-=dt;headT-=dt;hurtT=Math.max(0,hurtT-dt*1.8);$('#cross').className=headT>0?'head':hitT>0?'hit':!p.boss&&p.ch&&!p.ch.free?'lock':'';$('#hurt').style.opacity=hurtT*.8;
   const c=G.P.find(q=>q.claim>.3);$('#msg').textContent=net&&net.note?net.note:paused?(coarse?'Paused. Tap to resume':net?'Click to keep playing':'Paused. Click to resume'):p.dead?`Back in ${Math.ceil(p.dead)}`:G.msgT>0?G.P.reduce((m,q,i)=>m.startsWith(hs(q).n+' ')?who(i)+m.slice(hs(q).n.length):m,G.msg):G.phase==='throne'&&c?`${c.i===me?'You are':who(c.i)+' is'} taking the throne`:p.out?'You have fallen':!locked&&!coarse?'Click to aim':p.ch&&p.ch.free&&b&&flat(p,b)-BOSS.r>hs(p).range&&Math.abs(turnTo(p.yaw,yawTo(p,b)))<.3?'Too far for the beam':'';$('#quit').hidden=!paused;
-  const n=p.boss?['fire','skill','dash','jump'].map(k=>bs(p)[k].n+(k==='skill'&&bs(p).full?` ${Math.round(p.charge*100)}%`:'')):['Fire',hs(p).sk,'Dash','Jump'],m=p.boss?['fire','skill','dash','jump'].map(k=>bs(p)[k].cd+bs(p)[k].wind):[hs(p).cd,hs(p).scd,T.dashCd,1],ky=['Left click','Right click','Shift','Space'];
-  btn.forEach((e,i)=>{const s=n[i]+'<br><small>'+ky[i]+'</small>';if(e._s!==s)e.lastChild.innerHTML=e._s=s;const u=i===0&&!p.boss&&hs(p).use;e.firstChild.className=u?'heat':'';e.firstChild.style.width=Math.min(1,u?u(p):p.cd[e.dataset.a]/m[i])*100+'%'});
+  const n=p.boss?['fire','skill','dash','jump'].map(k=>bs(p)[k].n+(k==='skill'&&bs(p).full?` ${Math.round(p.charge*100)}%`:'')):['Fire',hs(p).sk,'Dash','Jump'],m=p.boss?['fire','skill','dash','jump'].map(k=>bs(p)[k].cd+bs(p)[k].wind):[hs(p).cd,hs(p).scd,T.dashCd,1],ky=['Left click','Right click','Shift','Space'],E=escOf(p);n.push(E.n);ky.push(p.et>0?'Active':p.esc?'Q, once':'Used');
+  btn.forEach((e,i)=>{const s=n[i]+'<br><small>'+ky[i]+'</small>';if(e._s!==s)e.lastChild.innerHTML=e._s=s;const u=i===0&&!p.boss&&hs(p).use;const on=i===4&&p.et>0;e.classList.toggle('used',i===4&&!p.esc&&!on);e.firstChild.className=u||on?'heat':'';e.firstChild.style.width=Math.min(1,i===4?(on?p.et/E.t:0):u?u(p):p.cd[e.dataset.a]/m[i])*100+'%'});
   tags.forEach((e,i)=>{const q=G.P[i];let s=false;if(i===4){const th=G.phase==='throne';s=th||b&&b!==p;th?v.set(0,T.top+11,0):b&&v.set(b.x,b.y+19,b.z)}else if(q&&i!==me&&alive(q)&&!q.boss){s=true;v.set(q.x,q.y+2.7,q.z)}
     if(s){v.project(cam);if(i===4){if(v.z>1){v.x=v.x>0?-1:1;v.y=0}if(b&&v.z<1&&Math.abs(v.x)<.95)s=false;v.x=Math.max(-.9,Math.min(.9,v.x));v.y=Math.max(-.5,Math.min(.62,v.y))}else s=v.z<1&&Math.abs(v.x)<1&&Math.abs(v.y)<1}e.hidden=!s;if(!s)return;e.style.transform=`translate(${(v.x+1)*w/2}px,${(1-v.y)*h/2-26}px)`;const tx=i===4?(G.phase==='throne'?'Throne':b?bs(b).n:'Boss'):who(i);if(e._t!==tx)e.firstChild.textContent=e._t=tx;e.lastChild.hidden=i===4;if(q)e.querySelector('b').style.width=q.hp/q.max*100+'%'})}
 // Everything the rest of the page may know about a finished match. Shape: docs/BLOCKS.md, "game".

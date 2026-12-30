@@ -87,3 +87,9 @@ button,select{font:700 17px "Alegreya Sans",system-ui,sans-serif;min-height:44px
 #nums b{position:absolute;left:0;top:0;font-weight:800;line-height:1;white-space:nowrap;text-shadow:0 0 3px #1c1331,0 2px 2px #1c1331,0 0 8px #1c1331}
 #nums .dealt{color:#fff}#nums .took{color:#ff8a6e}#nums .heal{color:#7df0b4}
 #version{position:absolute;right:8px;top:3px;z-index:2;font-size:12px;line-height:1;color:#f6f0ff;opacity:.8;text-shadow:0 1px 2px #1c1331;pointer-events:none}
+/* ---- headshots, escapes ---- */
+#cross.head{border-color:#ffcf3f;transform:scale(1.6)}
+#nums .head{color:#ffcf3f}
+#bar button.used{opacity:.45}
+.cards small{display:block;margin-top:6px;font-size:14px}
+@media(pointer:coarse){#bar{flex-wrap:nowrap;gap:6px}#bar button{flex:1 1 0;padding:0 2px;font-size:clamp(10px,2.8vw,16px)}}

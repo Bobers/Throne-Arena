@@ -86,6 +86,26 @@ Ids hold one digit each: at most ten heroes, ten bosses, ten upgrades each. More
 
 **Add a boss:** one entry at the end of `BOSSES` in `bosses.js` with four moves, then its body in `dress` in `arsenal.js`.
 
+### Headshots
+
+A shot is a headshot when its line runs through the head (`headOf`) and it touched the upper body first (`onHead`). The factor is `head` in `heroes.js`: 1.6 for the Railgun, 1.5 Gunner, 1.4 rockets and shells on a direct hit, 1.35 Channeler while the crosshair stays on the head. Splash, homing missiles and bosses never land headshots. The Warden's head shows above its shield, so a headshot goes past it.
+
+### Escapes
+
+One per hero in `HESC`, one per boss in `BESC`, in the same order as `HERO` and `BOSSES`. Used once per life: back after a respawn and whenever a new boss rises, not when the throne falls empty. While an effect lasts, that hero does not gain time on the throne.
+
+| Hero | Escape | Boss | Escape |
+| --- | --- | --- | --- |
+| Rocket | Blast off: launched high and far | Colossus | Stone skin: 20% damage for 3 s, bats rockets back |
+| Swarm | Blink: 22 m teleport | Warden | Full guard: shield on every side for 4 s |
+| Mender | Lifeline: cannot die for 3 s, then heals 50 | Broodmother | Slip away: teleport, 8% healing, 4 husks stay |
+| Mortar | Bunker: 25% damage for 3 s, no shoves | | |
+| Gunner | Mirror: 60% of a hit goes back, for 2.5 s | | |
+| Railgun | Rewind: place and health of 3 s ago | | |
+| Channeler | Phase: untouchable and fast for 2 s, cannot attack | | |
+
+The hooks (`use`, `step`, `guard`, `end`) are explained at the top of `escapes.js`. Damage thrown back is marked `echo`, so two mirrors cannot bounce it forever. A new hero or boss needs an entry here.
+
 ### Upgrades
 
 Two per hero, four for the Colossus, two for each other boss: 22. An upgrade replaces numbers and always costs something. **Add one:** a line at the end of its list in `upgrades.js`. If it needs a number that does not exist yet, add it to the hero or boss with a value that changes nothing.

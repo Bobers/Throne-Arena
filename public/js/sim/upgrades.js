@@ -4,16 +4,16 @@
 const HMOD=[
   [{n:'Twin tubes',d:'Two rockets per shot. Each does less damage and reloading is slower.',s:{cnt:2,sp:.05,dmg:26,cd:1.1}},
    {n:'Kicker',d:'Shoves and rocket jumps are much stronger. Less damage.',s:{kb:28,dmg:41}}],
-  [{n:'Hunters',d:'Missiles turn far harder toward the target. Less damage each.',s:{home:7,dmg:11.5}},
-   {n:'Hornets',d:'Five missiles in a wide spread, with weak homing. Made for close range.',s:{cnt:5,home:1.4,sp:.24,dmg:10.5}}],
+  [{n:'Hunters',d:'Missiles turn far harder toward the target. Less damage each.',s:{home:7,dmg:12.8}},
+   {n:'Hornets',d:'Five missiles in a wide spread, with weak homing. Made for close range.',s:{cnt:5,home:1.4,sp:.24,dmg:11.7}}],
   [{n:'Leech',d:'Damage you deal heals you. You heal allies for half as much.',s:{leech:.15,heal:12}},
    {n:'Strong dose',d:'Heals allies for much more. Less damage.',s:{heal:40,dmg:28}}],
   [{n:'Cluster',d:'Shells burst into four small bombs. The first blast is weaker.',s:{split:4,dmg:38}},
    {n:'Flat shot',d:'Fast, straight shells with a small blast.',s:{v:66,g:5,R:4.8,dmg:57}}],
   [{n:'Heavy belt',d:'Every bullet hits harder, but the gun never gets as fast.',s:{dmg:8.4,cd:.26,fast:.135}},
    {n:'Quick start',d:'Reaches full speed almost at once. Less damage per bullet.',s:{spin:.45,dmg:5}}],
-  [{n:'Long coil',d:'Charges almost twice as long for a much bigger hit.',s:{wind:.9,dmg:112}},
-   {n:'Snap shot',d:'Fires almost without a charge. Much less damage.',s:{wind:.15,dmg:71}}],
+  [{n:'Long coil',d:'Charges almost twice as long for a much bigger hit.',s:{wind:.9,dmg:104}},
+   {n:'Snap shot',d:'Fires almost without a charge. Much less damage.',s:{wind:.15,dmg:66}}],
   [{n:'Slow burn',d:'Starts weaker and climbs longer, to a far higher peak.',s:{low:8,high:80,climb:5.5}},
    {n:'Siphon',d:'Damage you deal heals you. The beam peaks lower.',s:{leech:.2,high:55}}]];
 const BMOD=[
