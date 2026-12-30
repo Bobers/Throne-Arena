@@ -14,10 +14,11 @@ const Progress = (() => {
     { id: 'slain', goal: 2, text: 'Land the final blow on a boss twice', step: m => m.slain },
     { id: 'plays', goal: 3, text: 'Finish 3 matches', step: () => 1 },
     { id: 'win', goal: 1, text: 'Win a match', step: m => m.won ? 1 : 0 },
+    { id: 'heads', goal: 500, text: 'Deal 500 damage with headshots', step: m => m.heads || 0 },
     { id: 'long', goal: 30, text: 'Hold one reign for 30 seconds', step: m => m.best, best: true },
     ...['Rocket', 'Swarm', 'Mender', 'Mortar', 'Gunner', 'Railgun', 'Channeler'].map((name, hero) => ({ id: 'hero' + hero, goal: 1, text: `Finish a match as ${name}`, step: m => m.hero === hero ? 1 : 0 })),
   ];
-  const RECORDS = [['best', 'Longest reign', 's'], ['dealt', 'Most damage', ''], ['kills', 'Most takedowns', ''], ['swats', 'Most rockets batted back', '']];
+  const RECORDS = [['best', 'Longest reign', 's'], ['dealt', 'Most damage', ''], ['kills', 'Most takedowns', ''], ['swats', 'Most rockets batted back', ''], ['heads', 'Most headshot damage', '']];
   const dayOf = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   // the same day gives everyone the same bounties, at most one of them about a hero
   function draw(day) {

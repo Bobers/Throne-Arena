@@ -15,6 +15,7 @@ The code is split into blocks. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | `public/js/sim/bosses.js` | Bosses: numbers and moves |
 | `public/js/sim/upgrades.js` | Upgrades: which numbers each one replaces |
 | `public/js/game.js` | 3D scene, effects, sound, input, HUD |
+| `public/js/sim/escapes.js` | Escapes: one strong way out per life for every hero and boss |
 | `public/js/arsenal.js` | Draws tracers, beams, husks and what sets the bosses apart |
 | `public/js/numbers.js` | Floating damage and healing numbers |
 | `public/js/net.js` | Online play: the host runs the match, the others predict their own movement |

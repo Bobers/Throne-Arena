@@ -11,7 +11,7 @@
 <canvas id="cv" aria-label="Arena"></canvas>
 <div id="hud" hidden><div id="hurt"></div><div id="tags"></div><div id="nums" aria-hidden="true"></div><div id="score"></div><div id="boss"><b></b></div><div id="msg" role="status"></div><div id="cross"></div><button id="quit" hidden>Leave match</button>
 <div id="stick"><i></i></div>
-<div id="bar"><div id="hp"><span></span><i><b></b></i></div><button data-a="fire"><u></u><span></span></button><button data-a="skill"><u></u><span></span></button><button data-a="dash"><u></u><span></span></button><button data-a="jump"><u></u><span></span></button></div></div>
+<div id="bar"><div id="hp"><span></span><i><b></b></i></div><button data-a="fire"><u></u><span></span></button><button data-a="skill"><u></u><span></span></button><button data-a="dash"><u></u><span></span></button><button data-a="jump"><u></u><span></span></button><button data-a="esc"><u></u><span></span></button></div></div>
 <div id="menu"><div>
 <h1 id="mt">Kill the boss. Become the boss.</h1>
 <p id="mp">Three heroes bring down one giant. When it falls, the team is over: stand alone at the throne for 3 seconds to become the next giant. First to 90 seconds of rule wins.</p>
@@ -30,7 +30,7 @@
 <details><summary id="gsum"></summary><div id="gbank"></div><div id="groups"></div></details>
 <details><summary>Looks</summary><h3>Rocket trail</h3><div id="trails" class="looks"></div><h3>Armour you wear as the boss</h3><div id="armours" class="looks"></div></details>
 <details><summary>Records</summary><dl id="records"></dl></details></section>
-<p id="keys" class="howto">WASD moves, the mouse aims, left click fires (hold it down), right click or E uses your skill, Shift dashes, Space jumps. Fire at your own feet while jumping to rocket jump. Rockets shove allies too. Esc or P pauses, M mutes.</p>
+<p id="keys" class="howto">WASD moves, the mouse aims, left click fires (hold it down), right click or E uses your skill, Shift dashes, Space jumps, Q is your escape: strong, but only once per life. Hits on the head hurt more. Fire at your own feet while jumping to rocket jump. Rockets shove allies too. Esc or P pauses, M mutes.</p>
 <p class="howto">As the boss: every kill heals you. At 40% health you roar, clear the air and attack faster until you fall.</p>
 </div></div>
 
@@ -45,6 +45,7 @@
 <script src="js/sim/heroes.js"></script>
 <script src="js/sim/bosses.js"></script>
 <script src="js/sim/upgrades.js"></script>
+<script src="js/sim/escapes.js"></script>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="js/game.js"></script>

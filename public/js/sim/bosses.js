@@ -3,11 +3,11 @@
 // at     where the danger zone lies: 'reach' = in front, 'aim' = where the player points, 'self' = around the boss, none = no zone
 // zone   optional, changes the zone while it is being placed
 // feed   part of full health a kill gives back
-// step(p, I, dt)   optional, every step      soak(p, d, hit)  optional, returns the damage that gets through
+// step(p, I, dt)   optional, every step      soak(p, d, hit, head)  optional, returns the damage that gets through
 // bot(p, q, D, F, I, go, a)   q = target, D = distance, F = all enemies, go(angle, weight) moves, a = angle to q
 const BOSSES=[
   // Core: timing. Every blow can be read and dodged, and the smash bats rockets back.
-  {n:'Colossus',d:'Timing. Smash bats rockets back, Quake sends rings to jump, Leap and Beam reach far.',hp:1350,speed:11,feed:.08,
+  {n:'Colossus',d:'Timing. Smash bats rockets back, Quake sends rings to jump, Leap and Beam reach far.',hp:1800,speed:11,feed:.08,
     fire:{n:'Smash',wind:.45,cd:.7,dmg:95,R:11,reach:9.5,at:'reach',land(p,c){swat(p,c);pound(p,c.x,c.z,c.R,this.dmg,24)}},
     skill:{n:'Quake',wind:.7,cd:6,dmg:45,R:55,v:32,waves:3,land(p){for(let n=0;n<this.waves;n++)G.rings.push({x:p.x,z:p.z,r:2-n*17,hit:[],o:p.i});fx('pound',{x:p.x,y:p.y,z:p.z,R:8})}},
     dash:{n:'Leap',wind:.4,cd:6,dmg:110,R:12.5,max:60,air:.85,at:'aim',land(p,c){p.leap={x:c.x,z:c.z,x0:p.x,z0:p.z,y0:p.y,t:0}},
@@ -18,9 +18,9 @@ const BOSSES=[
       if(D<16)I.fire=true;else if(D<56&&ai.slip<.5)I.dash=true;if(D>16&&ai.slip>.3)I.jump=true;
       if(G.shots.some(s=>!G.P[s.o].boss&&ai.slip<.45&&Math.hypot(s.x-p.x-Math.sin(p.yaw)*9,s.z-p.z-Math.cos(p.yaw)*9)<22))I.fire=true}},
   // Core: facing. The shield soaks what hits the front and stores it; Release gives it back. It turns slowly, so go around.
-  {n:'Warden',d:'Facing. The front shield soaks damage and stores it. Release throws it back. Slow to turn: enemies go around.',hp:900,speed:10,feed:.05,turn:1.9,
+  {n:'Warden',d:'Facing. The front shield soaks damage and stores it. Release throws it back. Slow to turn, open from behind, and the head shows above the shield.',hp:1300,speed:10,feed:.05,turn:1.9,
     arc:1.05,through:.43,full:420,
-    soak(p,d,hit){if(!hit||hit.x==null||p.beam||Math.abs(turnTo(p.yaw,Math.atan2(hit.x-p.x,hit.z-p.z)))>this.arc)return d;
+    soak(p,d,hit,head){if(!hit||hit.x==null||p.et<=0&&(head||Math.abs(turnTo(p.yaw,Math.atan2(hit.x-p.x,hit.z-p.z)))>this.arc))return d;
       const pass=d*(hit.pierce?.7:this.through);p.charge=Math.min(1,p.charge+(d-pass)/this.full);fx('soak',{x:hit.x,y:hit.y??p.y+7,z:hit.z,i:p.i});return pass},
     fire:{n:'Hurl',wind:.35,cd:.75,dmg:62,R:6.5,land(p,c,I){shoot(p,I.aim,{v:64,dmg:this.dmg,R:this.R,kb:20,rock:1})}},
     skill:{n:'Release',wind:.8,cd:5,dmg:40,more:110,R:15,wide:13,at:'self',zone(p,c){c.R=this.R+this.wide*p.charge},
@@ -32,7 +32,7 @@ const BOSSES=[
       const near=F.filter(o=>flat(p,o)<R-3).length;if(near&&(p.charge>.45||near>1))I.skill=true;
       if(D<75)I.fire=true;if(D>18&&D<42&&ai.slip<.4)I.dash=true;if(D>12&&D<40&&ai.slip>.45)I.jump=true}},
   // Core: numbers. Husks hunt for her; whoever falls comes back as two more.
-  {n:'Broodmother',d:'Numbers. Husks hunt your enemies and burst on contact. The fallen rise as husks. Burst sets off all of them.',hp:1200,speed:10,feed:.05,
+  {n:'Broodmother',d:'Numbers. Husks hunt your enemies and burst on contact. The fallen rise as husks. Burst sets off all of them.',hp:1600,speed:10,feed:.05,
     max:12,every:4,rise:2,husk:{hp:36,v:9.6,dmg:26,R:4.2,life:16},
     step(p,I,dt){if(G.phase!=='fight'||G.grace>0)return;p.hatch+=dt;if(p.hatch>this.every){p.hatch=0;hatch(p,1,p.x,p.z,5)}},
     kill(p,t){hatch(p,this.rise,t.x,t.z,1.5)},

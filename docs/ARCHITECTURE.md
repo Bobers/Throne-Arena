@@ -10,6 +10,7 @@ So a change stays in one file:
 | --- | --- |
 | A hero's numbers or weapon | `sim/heroes.js` |
 | A boss's numbers, moves or bot | `sim/bosses.js` |
+| What an escape does | `sim/escapes.js` |
 | What an upgrade does | `sim/upgrades.js` |
 | How upgrades are earned and saved | `blocks/bank.js` |
 | Floating damage numbers | `numbers.js` |
@@ -29,7 +30,7 @@ So a change stays in one file:
 | --- | --- |
 | `blocks/bus.js`, `bank.js`, `cosmetics.js`, `party.js`, `progress.js` | Nothing |
 | `blocks/screens.js` | `Bus`, element ids in `index.html` |
-| `sim/engine.js`, `heroes.js`, `bosses.js`, `upgrades.js` | Each other, nothing else |
+| `sim/engine.js`, `heroes.js`, `bosses.js`, `upgrades.js`, `escapes.js` | Each other, nothing else |
 | `arsenal.js`, `numbers.js` | `sim`, and the drawing helpers and sounds of `game.js` |
 | `game.js` | `sim`, `Cosmetics`, `Bus`, and the `net.js` functions listed under "Known weak spot" |
 | `net.js` | `sim`, `game`, `Bus` |
@@ -43,7 +44,7 @@ So a change stays in one file:
 
 There is no build step. `index.html` loads plain scripts that share one global scope. The order matters:
 
-`bus, bank, cosmetics, party, progress` → `sim/engine, heroes, bosses, upgrades` → `three, peerjs` → `game` → `arsenal, numbers` → `net` → `screens` → `main`
+`bus, bank, cosmetics, party, progress` → `sim/engine, heroes, bosses, upgrades, escapes` → `three, peerjs` → `game` → `arsenal, numbers` → `net` → `screens` → `main`
 
 A new block needs a script tag before the files that use it. Its file must create one global object and keep everything else private.
 
@@ -59,6 +60,7 @@ Three different numbers. Mixing them up is the easiest mistake to make here.
 | `p.form` | Boss they are right now |
 | `p.gear` | Upgrade per hero, then per boss. -1 = standard |
 | `p.fm` | Upgrade of the boss they are right now |
+| `p.esc`, `p.et` | Escape still unused; seconds its effect still lasts |
 
 `hs(p)` gives the hero's numbers, `bs(p)` the boss's, both with the upgrade included. Always use these two. Reading `HERO[...]` or `BOSSES[...]` directly skips upgrades.
 
@@ -90,7 +92,7 @@ Three different numbers. Mixing them up is the easiest mistake to make here.
 3. It starts early when the last guest gets ready. Whoever is not ready can still drop in later.
 4. A guest who presses first is shown to the host as wanting a rematch. Only the host can start.
 
-Last place opens the rematch as the boss. This is a deliberate catch-up rule: in 700 bot matches the opening boss won 45%, against 25% for an even chance. To drop it, pass `null` as the opener in `hostGo` and in the `ui:again` handler in `main.js`.
+Last place opens the rematch as the boss. This is a deliberate catch-up rule: in 520 bot matches the opening boss won about 50%, against 25% for an even chance. To drop it, pass `null` as the opener in `hostGo` and in the `ui:again` handler in `main.js`.
 
 **Reasons to return.** A finished match gives XP. Levels open looks. Three bounties a day are the same for everyone on that local date. Matches that break off give nothing.
 
